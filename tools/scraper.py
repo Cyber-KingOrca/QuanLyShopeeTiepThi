@@ -415,7 +415,15 @@ class ShopeeProductCollector:
         return candidates
 
     def _collect_sample_catalog(self, limit: int) -> List[RawProductCandidate]:
-        """Curated realistic high-commission Vietnamese Shopee catalog for dry-run & testing."""
+        """Curated realistic high-commission Vietnamese Shopee catalog with real product photos."""
+        photos_root = self.settings.project_root / "assets" / "product_photos"
+
+        def _local_photos(pid: str) -> List[str]:
+            pdir = photos_root / pid
+            if not pdir.exists():
+                return []
+            return [str(p) for p in sorted(pdir.glob("photo_*.*"))]
+
         catalog = [
             RawProductCandidate(
                 product_id="2489102341",
@@ -454,7 +462,7 @@ class ShopeeProductCollector:
                         comment="Săn sale còn 249k quá hời, pin trâu cả tuần mới phải sạc lại.",
                     ),
                 ],
-                image_urls=[],
+                image_urls=_local_photos("2489102341"),
             ),
             RawProductCandidate(
                 product_id="1958234102",
@@ -512,7 +520,7 @@ class ShopeeProductCollector:
                         comment="Cắm sạc MacBook với iPhone 15 Pro cực mát dây, đầu hợp kim nhìn sang.",
                     ),
                 ],
-                image_urls=[],
+                image_urls=_local_photos("3012948571"),
             ),
         ]
         return catalog[:limit]

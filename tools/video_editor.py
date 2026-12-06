@@ -16,7 +16,7 @@ from typing import Dict, List, Tuple
 
 import httpx
 import imageio_ffmpeg
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
 from core.logger import get_logger
 from core.schemas import CaptionCue, ContentScriptResult, ProductScoutPayload
@@ -190,8 +190,8 @@ class VideoEditor:
         voice_clip.close()
         target_dur = max(15.2, min(44.5, raw_dur + 0.8))
 
-        # 2. Download source images if any, then compose 4 high-res studio showcase slides
-        downloaded_imgs = self._download_product_images(product.image_urls, slides_dir)
+        # 2. Load local/remote product photos (auto-fetching Openverse photos if < 4), then compose 4 full-bleed 9:16 scenes
+        downloaded_imgs = self._load_product_images(product, slides_dir)
         slide_paths = self._build_showcase_slides(
             product=product,
             script=script,
@@ -310,6 +310,10 @@ class VideoEditor:
                 str(FPS),
                 "-c:v",
                 "libx264",
+                "-profile:v",
+                "main",
+                "-level",
+                "4.0",
                 "-preset",
                 "veryfast",
                 "-crf",
@@ -347,24 +351,112 @@ class VideoEditor:
             "content_hash": content_hash,
         }
 
-    def _download_product_images(self, urls: List[str], slides_dir: Path) -> List[Path]:
+    def _map_openverse_query(self, product: ProductScoutPayload) -> str:
+        text = f"{product.name} {product.category}".lower()
+        if any(k in text for k in ("xay", "sinh tố", "ép", "bếp")):
+            return "blender smoothie"
+        if any(k in text for k in ("cáp", "sạc", "usb", "pin", "điện thoại")):
+            return "usb cable smartphone charging"
+        if any(k in text for k in ("đèn", "bàn học", "led")):
+            return "desk lamp workspace"
+        return "modern product lifestyle"
+
+    def _load_product_images(
+        self, product: ProductScoutPayload, slides_dir: Path
+    ) -> List[Path]:
+        """Load local files, download HTTP URLs, and top up to 4 real photos via Openverse if needed."""
         saved: List[Path] = []
-        if not urls:
-            return saved
-        with httpx.Client(timeout=10.0, follow_redirects=True) as client:
-            for idx, url in enumerate(urls[:4]):
+        for idx, raw_src in enumerate(product.image_urls[:4]):
+            src = str(raw_src).strip()
+            if not src:
+                continue
+            local_p = Path(src)
+            if local_p.exists() and local_p.is_file():
                 try:
-                    resp = client.get(url)
-                    resp.raise_for_status()
+                    with Image.open(local_p) as im:
+                        im.verify()
+                    saved.append(local_p)
+                    continue
+                except Exception as exc:
+                    self.logger.warning("Ảnh cục bộ lỗi %s (%s)", local_p, exc)
+            if src.startswith("http://") or src.startswith("https://"):
+                try:
+                    with httpx.Client(timeout=12.0, follow_redirects=True) as client:
+                        resp = client.get(src)
+                        resp.raise_for_status()
                     img_file = slides_dir / f"raw_{idx}.jpg"
                     img_file.write_bytes(resp.content)
-                    # Verify readable image
                     with Image.open(img_file) as im:
                         im.verify()
                     saved.append(img_file)
                 except Exception as exc:
-                    self.logger.warning("Bỏ qua ảnh %s (%s)", url, exc)
+                    self.logger.warning("Bỏ qua ảnh %s (%s)", src, exc)
+
+        if len(saved) < 4:
+            query = self._map_openverse_query(product)
+            try:
+                with httpx.Client(
+                    timeout=12.0,
+                    follow_redirects=True,
+                    headers={"User-Agent": "ShopeeAffiliateAgent/1.0"},
+                ) as client:
+                    api_res = client.get(
+                        "https://api.openverse.org/v1/images/",
+                        params={"q": query, "page_size": 8},
+                    )
+                    api_res.raise_for_status()
+                    results = api_res.json().get("results", [])
+                    for item in results:
+                        if len(saved) >= 4:
+                            break
+                        if (item.get("width") or 0) < 500 or (item.get("height") or 0) < 500:
+                            continue
+                        u = item.get("url")
+                        if not u:
+                            continue
+                        try:
+                            img_resp = client.get(u)
+                            img_resp.raise_for_status()
+                            img_file = slides_dir / f"ov_{len(saved)}.jpg"
+                            img_file.write_bytes(img_resp.content)
+                            with Image.open(img_file) as im:
+                                im.verify()
+                            saved.append(img_file)
+                        except Exception:
+                            continue
+            except Exception as exc:
+                self.logger.warning("Không lấy thêm được ảnh Openverse (%s)", exc)
         return saved
+
+    @staticmethod
+    def _draw_star(
+        draw: ImageDraw.ImageDraw,
+        cx: float,
+        cy: float,
+        r_outer: float = 15.0,
+        r_inner: float = 6.5,
+        fill: Tuple[int, int, int, int] = (250, 204, 21, 255),
+    ) -> None:
+        pts: List[Tuple[float, float]] = []
+        for i in range(10):
+            angle = math.radians(-90 + i * 36)
+            r = r_outer if i % 2 == 0 else r_inner
+            pts.append((cx + r * math.cos(angle), cy + r * math.sin(angle)))
+        draw.polygon(pts, fill=fill)
+
+    @staticmethod
+    def _apply_vertical_scrims(canvas: Image.Image) -> Image.Image:
+        """Apply smooth dark gradient scrims at top and bottom so text stays readable over real photos."""
+        scrim = Image.new("RGBA", (VIDEO_W, VIDEO_H), (0, 0, 0, 0))
+        sdraw = ImageDraw.Draw(scrim)
+        for y in range(420):
+            alpha = int(170 * (1.0 - y / 420.0))
+            sdraw.line([(0, y), (VIDEO_W, y)], fill=(10, 12, 20, alpha))
+        for y in range(1180, VIDEO_H):
+            ratio = (y - 1180) / float(VIDEO_H - 1180)
+            alpha = int(225 * (ratio ** 0.85))
+            sdraw.line([(0, y), (VIDEO_W, y)], fill=(10, 12, 20, alpha))
+        return Image.alpha_composite(canvas.convert("RGBA"), scrim).convert("RGB")
 
     def _build_showcase_slides(
         self,
@@ -374,155 +466,151 @@ class VideoEditor:
         downloaded_imgs: List[Path],
         slides_dir: Path,
     ) -> List[Path]:
-        """Generate 4 cohesive 1080x1920 slides incorporating downloaded photos or rich product cards."""
-        titles = [
-            f"TOP DEAL {product.category.upper()}",
-            script.body_scenes[0].on_screen_text if len(script.body_scenes) > 0 else script.usps[0],
-            script.body_scenes[1].on_screen_text if len(script.body_scenes) > 1 else script.usps[1],
-            f"CHỐT DEAL MÃ {product.showcase_code}",
-        ]
-        sub_bodies = [
-            product.name,
-            script.usps[0],
-            (
-                f"\"{product.reviews[0].comment}\"\n— @{product.reviews[0].author} ({product.reviews[0].rating}★)"
-                if product.reviews
-                else script.usps[1]
-            ),
-            f"Giá Sale: {product.price_vnd:,}đ (Giảm {product.discount_percent}%)\nTìm mã {product.showcase_code} trong Giỏ hàng!",
-        ]
+        """Generate 4 full-bleed 1080x1920 commercial scenes using real product photography."""
+        def _clean(txt: str) -> str:
+            return txt.replace("★", " SAO")
 
-        font_tag = _load_vn_font(34, bold=True)
-        font_title = _load_vn_font(54, bold=True)
-        font_body = _load_vn_font(40, bold=False)
-        font_price = _load_vn_font(64, bold=True)
-        font_small = _load_vn_font(32, bold=True)
+        font_tag = _load_vn_font(32, bold=True)
+        font_title = _load_vn_font(48, bold=True)
+        font_body = _load_vn_font(38, bold=False)
+        font_price = _load_vn_font(56, bold=True)
+        font_small = _load_vn_font(30, bold=True)
+
+        short_name = product.name if len(product.name) <= 64 else product.name[:61].rsplit(" ", 1)[0] + "..."
+        scene_titles = [
+            f"TOP DEAL {product.category.upper()} • GIẢM {product.discount_percent}%",
+            _clean(script.body_scenes[0].on_screen_text if len(script.body_scenes) > 0 else script.usps[0])[:42],
+            f"REVIEW THẬT {product.rating:.1f}/5 SAO • {product.monthly_sales:,}+ ĐÃ BÁN",
+            f"CHỐT DEAL NGAY • MÃ {product.showcase_code}",
+        ]
+        scene_bodies = [
+            short_name,
+            _clean(script.usps[0]),
+            (
+                f"\"{product.reviews[0].comment}\"\n— @{product.reviews[0].author}"
+                if product.reviews
+                else _clean(script.usps[1])
+            ),
+            f"Giá gốc {product.original_price_vnd:,}đ  ->  SALE {product.price_vnd:,}đ\nTìm mã {product.showcase_code} ở Giỏ hàng!",
+        ]
 
         slide_paths: List[Path] = []
         for idx in range(4):
-            canvas = _create_gradient_canvas(
-                VIDEO_W, VIDEO_H, preset.bg_top_rgb, preset.bg_bottom_rgb
-            )
-            if preset.color_warmth != 1.0:
-                canvas = ImageEnhance.Color(canvas).enhance(preset.color_warmth)
-            draw = ImageDraw.Draw(canvas)
-
-            # Soft glowing decorative circle
-            glow_layer = Image.new("RGBA", (VIDEO_W, VIDEO_H), (0, 0, 0, 0))
-            gdraw = ImageDraw.Draw(glow_layer)
-            gdraw.ellipse(
-                (140, 260, 940, 1060),
-                fill=(*preset.accent_rgb, 55),
-            )
-            glow_layer = glow_layer.filter(ImageFilter.GaussianBlur(radius=45))
-            canvas = Image.alpha_composite(canvas.convert("RGBA"), glow_layer).convert("RGB")
-            draw = ImageDraw.Draw(canvas)
-
-            # Central product showcase card
-            card_box = (80, 340, 1000, 1250)
-            draw.rounded_rectangle(
-                card_box,
-                radius=44,
-                fill=(255, 255, 255),
-                outline=preset.accent_rgb,
-                width=6,
-            )
-
-            # If real photo downloaded, embed centered inside upper card; else render vector product graphic
-            if idx < len(downloaded_imgs):
-                with Image.open(downloaded_imgs[idx]) as raw_im:
-                    prod_im = raw_im.convert("RGB")
-                    prod_im.thumbnail((760, 480))
-                    px = (VIDEO_W - prod_im.width) // 2
-                    py = 400 + (480 - prod_im.height) // 2
-                    canvas.paste(prod_im, (px, py))
+            if downloaded_imgs:
+                photo_path = downloaded_imgs[idx % len(downloaded_imgs)]
+                with Image.open(photo_path) as raw_im:
+                    canvas = ImageOps.fit(
+                        raw_im.convert("RGB"),
+                        (VIDEO_W, VIDEO_H),
+                        method=Image.Resampling.LANCZOS,
+                    )
             else:
-                self._draw_stylized_product_graphic(
-                    draw, idx, product, preset.accent_rgb
+                canvas = _create_gradient_canvas(
+                    VIDEO_W, VIDEO_H, preset.bg_top_rgb, preset.bg_bottom_rgb
                 )
 
-            # Tag pill inside card
-            tag_text = titles[idx][:38]
-            draw.rounded_rectangle((130, 375, 950, 445), radius=24, fill=preset.accent_rgb)
-            draw.text((540, 410), tag_text, font=font_tag, fill=(255, 255, 255), anchor="mm")
+            if preset.color_warmth != 1.0:
+                canvas = ImageEnhance.Color(canvas).enhance(preset.color_warmth)
+            canvas = self._apply_vertical_scrims(canvas)
 
-            # Body text inside lower part of card
-            wrapped = textwrap.fill(sub_bodies[idx], width=30)
-            draw.multiline_text(
-                (540, 980),
-                wrapped,
-                font=font_body if idx != 0 else font_title,
-                fill=(28, 32, 42),
-                anchor="mm",
-                align="center",
-                spacing=14,
+            overlay = Image.new("RGBA", (VIDEO_W, VIDEO_H), (0, 0, 0, 0))
+            draw = ImageDraw.Draw(overlay)
+
+            # Upper scene callout pill (only on scenes 2..4 so scene 1 leaves room for hook_banner)
+            if idx >= 1:
+                pill_y = 210
+                draw.rounded_rectangle(
+                    (70, pill_y, VIDEO_W - 70, pill_y + 72),
+                    radius=24,
+                    fill=(*preset.accent_rgb, 235),
+                )
+                draw.text(
+                    (VIDEO_W // 2, pill_y + 36),
+                    scene_titles[idx],
+                    font=font_tag,
+                    fill=(255, 255, 255, 255),
+                    anchor="mm",
+                )
+
+            # Lower glass showcase card positioned cleanly above dynamic captions (y=1140..1345)
+            card_top, card_bot = 1125, 1340
+            draw.rounded_rectangle(
+                (56, card_top, VIDEO_W - 56, card_bot),
+                radius=28,
+                fill=(14, 18, 28, 215),
+                outline=(*preset.accent_rgb, 230),
+                width=3,
             )
 
-            # Price strip at bottom of card
-            draw.rounded_rectangle((150, 1115, 930, 1215), radius=26, fill=(255, 243, 238))
+            if idx == 2:
+                # Vector 5-star rating strip inside Review card
+                star_start_x = VIDEO_W // 2 - 80
+                for s_i in range(5):
+                    self._draw_star(draw, star_start_x + s_i * 40, card_top + 32, r_outer=14, r_inner=6)
+                wrapped = textwrap.fill(scene_bodies[idx], width=36)
+                draw.multiline_text(
+                    (VIDEO_W // 2, card_top + 128),
+                    wrapped,
+                    font=font_small,
+                    fill=(248, 250, 252, 255),
+                    anchor="mm",
+                    align="center",
+                    spacing=8,
+                )
+            elif idx == 3:
+                draw.text(
+                    (VIDEO_W // 2, card_top + 54),
+                    f"CHỈ {product.price_vnd:,}đ  (GIẢM {product.discount_percent}%)",
+                    font=font_price,
+                    fill=(253, 224, 71, 255),
+                    anchor="mm",
+                )
+                draw.text(
+                    (VIDEO_W // 2, card_top + 148),
+                    f"Bấm Giỏ hàng / Bình luận ghim • Mã {product.showcase_code}",
+                    font=font_small,
+                    fill=(255, 255, 255, 255),
+                    anchor="mm",
+                )
+            else:
+                wrapped = textwrap.fill(scene_bodies[idx], width=31)
+                draw.multiline_text(
+                    (VIDEO_W // 2, (card_top + card_bot) // 2),
+                    wrapped,
+                    font=font_title if idx == 0 else font_body,
+                    fill=(255, 255, 255, 255),
+                    anchor="mm",
+                    align="center",
+                    spacing=10,
+                )
+
+            # Bottom subtle deal ticker below captions (y=1700..1770)
+            draw.rounded_rectangle(
+                (150, 1715, VIDEO_W - 150, 1785),
+                radius=22,
+                fill=(15, 23, 42, 200),
+                outline=(255, 255, 255, 80),
+                width=2,
+            )
             draw.text(
-                (540, 1165),
-                f"{product.price_vnd:,}đ  •  -{product.discount_percent}%  •  {product.rating:.1f}★",
-                font=font_price if idx == 3 else font_small,
-                fill=preset.accent_rgb,
+                (VIDEO_W // 2, 1750),
+                f"{product.price_vnd:,}đ  •  -{product.discount_percent}%  •  {product.rating:.1f}/5 SAO",
+                font=font_small,
+                fill=(255, 255, 255, 255),
                 anchor="mm",
             )
 
+            composed = Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB")
             out_file = slides_dir / f"slide_{idx + 1}.png"
-            canvas.save(out_file)
+            composed.save(out_file)
             slide_paths.append(out_file)
 
         return slide_paths
 
-    def _draw_stylized_product_graphic(
-        self,
-        draw: ImageDraw.ImageDraw,
-        slide_idx: int,
-        product: ProductScoutPayload,
-        accent_rgb: Tuple[int, int, int],
-    ) -> None:
-        """Draw clean product visual badge + spec highlights when offline/no raw photo downloaded."""
-        draw.rounded_rectangle(
-            (180, 475, 900, 845),
-            radius=32,
-            fill=(244, 246, 252),
-            outline=(220, 226, 240),
-            width=3,
-        )
-        font_big = _load_vn_font(76, bold=True)
-        font_sub = _load_vn_font(34, bold=True)
-
-        center_labels = [
-            f"MÃ {product.showcase_code}",
-            "CHẤT LƯỢNG CAO",
-            f"{product.rating:.1f} ★ SHOPEE",
-            f"GIẢM {product.discount_percent}%",
-        ]
-        sub_labels = [
-            f"Đã bán {product.monthly_sales:,}+ / tháng",
-            "Kiểm chứng từ người mua thật",
-            f"Hoa hồng Affiliate {product.commission_rate:.1f}%",
-            "Bấm giỏ hàng hoặc bình luận ghim",
-        ]
-        draw.text(
-            (540, 620),
-            center_labels[slide_idx % len(center_labels)],
-            font=font_big,
-            fill=accent_rgb,
-            anchor="mm",
-        )
-        draw.text(
-            (540, 725),
-            sub_labels[slide_idx % len(sub_labels)],
-            font=font_sub,
-            fill=(70, 78, 95),
-            anchor="mm",
-        )
-
     def _render_persistent_badge(
         self, product: ProductScoutPayload, preset: TemplatePreset, out_path: Path
     ) -> Tuple[int, int]:
-        w, h = 530, 76
+        w, h = 610, 76
         img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         draw = ImageDraw.Draw(img)
         font = _load_vn_font(34, bold=True)
@@ -544,7 +632,7 @@ class VideoEditor:
     def _render_hook_banner(
         self, hook_text: str, preset: TemplatePreset, out_path: Path
     ) -> Tuple[int, int]:
-        w, h = 960, 144
+        w, h = 960, 174
         img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         draw = ImageDraw.Draw(img)
         font = _load_vn_font(40, bold=True)

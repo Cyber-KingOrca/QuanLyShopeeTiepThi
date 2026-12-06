@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import html
+import json
 import threading
 import time
 from collections import deque
@@ -47,6 +49,17 @@ class AssignTaskRequest(BaseModel):
 
 class DirectorChatRequest(BaseModel):
     message: str
+
+
+class CustomProductRequest(BaseModel):
+    name: str
+    price_vnd: int
+    original_price_vnd: int = 0
+    commission_rate: float = 12.0
+    affiliate_url: str
+    category: str = "Shopee Deal Hot"
+    image_urls: List[str] = []
+    highlight: str = ""
 
 
 class OfficeRuntimeManager:
@@ -485,6 +498,7 @@ def get_office_state() -> Dict[str, Any]:
                     "caption_text": job.caption_text,
                     "pinned_comment": job.pinned_comment,
                     "video_url": _to_media_url(media.video_path) if media else "",
+                    "thumbnail_url": _to_media_url(media.thumbnail_path) if media else "",
                     "duration_seconds": media.duration_seconds if media else 0.0,
                     "template_variant": media.template_variant if media else "",
                     "external_post_url": job.external_post_url,
@@ -574,6 +588,52 @@ def assign_department_task(req: AssignTaskRequest) -> Dict[str, Any]:
         prompt=req.prompt,
         limit=req.limit,
         source=req.source,
+    )
+
+
+@app.post("/api/office/custom-product")
+def add_custom_shopee_product(req: CustomProductRequest) -> Dict[str, Any]:
+    """Accept real Shopee Affiliate product details and trigger full video production."""
+    name = req.name.strip()
+    aff_url = req.affiliate_url.strip()
+    if not name or not aff_url:
+        raise HTTPException(status_code=400, detail="Vui lòng nhập tên sản phẩm và link Shopee Affiliate")
+
+    pid = hashlib.md5(f"{name}:{aff_url}".encode("utf-8")).hexdigest()[:12]
+    orig = req.original_price_vnd if req.original_price_vnd > req.price_vnd else int(req.price_vnd * 1.3)
+    imgs = [u.strip() for u in req.image_urls if u and u.strip()]
+    offer = {
+        "product_id": pid,
+        "name": name,
+        "category": req.category.strip() or "Shopee Deal Hot",
+        "price_vnd": max(1000, req.price_vnd),
+        "original_price_vnd": orig,
+        "commission_rate": float(req.commission_rate),
+        "rating": 4.9,
+        "monthly_sales": 1500,
+        "source_url": aff_url,
+        "direct_affiliate_url": aff_url,
+        "image_urls": imgs,
+        "specs": {
+            "Điểm nổi bật": req.highlight.strip() or f"Sản phẩm hot hoa hồng {req.commission_rate:.1f}%",
+            "Nguồn": "Shopee Affiliate Cá nhân",
+        },
+        "reviews": [
+            {
+                "author": "Khách hàng Shopee",
+                "rating": 5.0,
+                "comment": req.highlight.strip() or "Hàng chính hãng đóng gói kỹ, giao nhanh đúng mô tả.",
+            }
+        ],
+    }
+    portal_file = settings.workspace_dir / "live_portal_offers.json"
+    portal_file.write_text(json.dumps([offer], ensure_ascii=False, indent=2), encoding="utf-8")
+
+    return runtime_manager.assign_task(
+        department="orchestrator",
+        prompt=f"Sản xuất video Shopee thật: {name[:48]}",
+        limit=1,
+        source="portal_json",
     )
 
 

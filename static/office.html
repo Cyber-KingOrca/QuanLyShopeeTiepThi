@@ -675,8 +675,46 @@
     }
     .job-card video {
       width: 150px;
+      height: 266px;
+      object-fit: cover;
       border-radius: 10px;
-      background: #000;
+      background: #0f172a;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 60;
+      backdrop-filter: blur(4px);
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: var(--bg-panel);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      width: min(460px, 94vw);
+      box-shadow: 0 24px 56px rgba(0,0,0,0.35);
+    }
+    .modal-box label {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-sub);
+      margin: 8px 0 4px;
+    }
+    .modal-box input, .modal-box textarea {
+      width: 100%;
+      border: 1px solid var(--border);
+      background: var(--bg-app);
+      color: var(--text-main);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12.5px;
     }
   </style>
 </head>
@@ -698,6 +736,7 @@
     </div>
 
     <div class="top-actions">
+      <button class="btn" id="btn-custom-prod">+ Nhập SP Shopee thật</button>
       <button class="btn" id="btn-open-drawer">🎬 Chờ duyệt <span class="pill-count" id="top-pending-badge">0</span></button>
       <a class="btn" href="/showcase" target="_blank">🛒 Giỏ hàng</a>
       <button class="btn btn-shopee" id="btn-quick-run">⚡ Chạy Pipeline</button>
@@ -850,6 +889,45 @@
       <button class="btn" onclick="toggleDrawer(false)">Đóng ✕</button>
     </div>
     <div class="drawer-body" id="drawer-jobs"></div>
+  </div>
+
+  <!-- CINEMA 9:16 VIDEO MODAL -->
+  <div class="modal-backdrop" id="video-modal" onclick="if(event.target===this) closeVideoModal()">
+    <div class="modal-box" style="width:min(410px,94vw);text-align:center">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <strong id="vm-title" style="font-size:13px">Xem Video 9:16</strong>
+        <button class="btn" onclick="closeVideoModal()">✕</button>
+      </div>
+      <video id="vm-player" controls autoplay playsinline style="width:100%;max-height:74vh;border-radius:12px;background:#000"></video>
+    </div>
+  </div>
+
+  <!-- CUSTOM REAL SHOPEE PRODUCT MODAL -->
+  <div class="modal-backdrop" id="custom-prod-modal" onclick="if(event.target===this) toggleCustomModal(false)">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong style="font-size:15px">🛍️ Thêm Sản phẩm Shopee Thật</strong>
+        <button class="btn" onclick="toggleCustomModal(false)">✕</button>
+      </div>
+      <form id="custom-prod-form">
+        <label>Tên sản phẩm Shopee *</label>
+        <input id="cp-name" required placeholder="VD: Quạt tích điện mini Jisulife 5000mAh..." />
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+          <div><label>Giá sale (VNĐ) *</label><input id="cp-price" type="number" value="249000" required /></div>
+          <div><label>Giá gốc (VNĐ)</label><input id="cp-orig" type="number" value="390000" /></div>
+          <div><label>Hoa hồng (%)</label><input id="cp-comm" type="number" step="0.1" value="14.5" /></div>
+        </div>
+        <label>Link Shopee Affiliate của bạn *</label>
+        <input id="cp-url" required placeholder="https://s.shopee.vn/..." />
+        <label>Link ảnh sản phẩm (mỗi dòng 1 URL, bỏ trống sẽ tự tìm ảnh)</label>
+        <textarea id="cp-imgs" rows="2" placeholder="https://down-vn.img.susercontent.com/..."></textarea>
+        <label>Điểm nổi bật / Review chính</label>
+        <input id="cp-note" placeholder="Pin trâu 16 giờ, gió êm, nhỏ gọn bỏ túi..." />
+        <div style="display:flex;gap:8px;margin-top:14px">
+          <button type="submit" class="btn btn-shopee" style="flex:1;justify-content:center">🚀 Tạo Kịch bản & Dựng Video 9:16</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <script src="/static/js/three.min.js"></script>
@@ -1481,8 +1559,14 @@
       feed.innerHTML = chatHtml + logHtml;
     }
 
+    let lastJobsSignature = "";
+
     function renderDrawerJobs(jobs) {
       const box = document.getElementById("drawer-jobs");
+      const signature = (jobs || []).map((j) => `${j.id}:${j.status}:${j.video_url}:${j.thumbnail_url || ""}`).join("|");
+      if (signature === lastJobsSignature) return;
+      lastJobsSignature = signature;
+
       if (!jobs || !jobs.length) {
         box.innerHTML = "<p>Chưa có job nào. Bấm 'Chạy Pipeline' để tạo video 9:16 mới!</p>";
         return;
@@ -1490,8 +1574,9 @@
       box.innerHTML = jobs.map((j) => `
         <div class="job-card">
           <div>
-            ${j.video_url ? `<video controls src="${j.video_url}"></video>` : "<em>Chưa có video</em>"}
+            ${j.video_url ? `<video controls preload="metadata" playsinline poster="${j.thumbnail_url || ""}" src="${j.video_url}"></video>` : "<em>Chưa có video</em>"}
             <div style="font-size:11px;color:var(--text-sub);margin-top:4px">${j.duration_seconds}s • ${j.template_variant}</div>
+            ${j.video_url ? `<button class="btn" style="margin-top:6px;width:100%;justify-content:center;font-size:11px" onclick="openVideoModal('${j.video_url}', '[${j.showcase_code}] ${j.channel}')">▶ Phóng to Video</button>` : ""}
           </div>
           <div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
@@ -1510,6 +1595,50 @@
         </div>
       `).join("");
     }
+
+    function openVideoModal(url, title) {
+      const modal = document.getElementById("video-modal");
+      const player = document.getElementById("vm-player");
+      document.getElementById("vm-title").textContent = title || "Video 9:16";
+      player.src = url;
+      modal.classList.add("open");
+      player.play().catch(() => {});
+    }
+    function closeVideoModal() {
+      const modal = document.getElementById("video-modal");
+      const player = document.getElementById("vm-player");
+      player.pause();
+      player.removeAttribute("src");
+      player.load();
+      modal.classList.remove("open");
+    }
+    function toggleCustomModal(open) {
+      document.getElementById("custom-prod-modal").classList.toggle("open", open);
+    }
+
+    document.getElementById("btn-custom-prod").addEventListener("click", () => toggleCustomModal(true));
+    document.getElementById("custom-prod-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const imgs = document.getElementById("cp-imgs").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      const payload = {
+        name: document.getElementById("cp-name").value.trim(),
+        price_vnd: Number(document.getElementById("cp-price").value || 199000),
+        original_price_vnd: Number(document.getElementById("cp-orig").value || 0),
+        commission_rate: Number(document.getElementById("cp-comm").value || 12),
+        affiliate_url: document.getElementById("cp-url").value.trim(),
+        image_urls: imgs,
+        highlight: document.getElementById("cp-note").value.trim(),
+      };
+      toggleCustomModal(false);
+      const res = await fetch("/api/office/custom-product", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      appendChatBubble(data.message || "Đã nhận sản phẩm thật, đang sản xuất video!", false);
+      fetchOfficeState();
+    });
 
     async function jobAction(jobId, action) {
       const res = await fetch(`/api/jobs/${jobId}/${action}`, { method: "POST" });
