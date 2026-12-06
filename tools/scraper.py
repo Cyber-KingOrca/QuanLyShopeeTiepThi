@@ -5,8 +5,10 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+import re
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Dict, List, Optional
 
 import httpx
@@ -32,6 +34,7 @@ class RawProductCandidate:
     reviews: List[ReviewSample] = field(default_factory=list)
     image_urls: List[str] = field(default_factory=list)
     source_video_url: Optional[str] = None
+    direct_affiliate_url: Optional[str] = None
 
 
 class ShopeeProductCollector:
@@ -66,6 +69,18 @@ class ShopeeProductCollector:
                 self.logger.warning(
                     "Chưa cấu hình SHOPEE_APP_ID/SECRET -> chuyển sang nguồn sample."
                 )
+
+        if mode == "portal_json":
+            return self._collect_from_portal_json(limit=limit)
+
+        if mode == "affiliate_portal":
+            items = self._collect_from_affiliate_portal(limit=limit)
+            if items:
+                return items
+            raise RuntimeError(
+                "Không lấy được sản phẩm từ cổng affiliate.shopee.vn. "
+                "Vui lòng đăng nhập trước bằng lệnh: python main.py login-shopee"
+            )
 
         if mode == "browser":
             try:
@@ -213,6 +228,189 @@ class ShopeeProductCollector:
                     )
                 )
             browser.close()
+
+        return candidates
+
+    def _collect_from_portal_json(self, limit: int) -> List[RawProductCandidate]:
+        """Load live offers exported from https://affiliate.shopee.vn/offer/product_offer."""
+        json_path = self.settings.workspace_dir / "live_portal_offers.json"
+        if not json_path.exists():
+            raise FileNotFoundError(f"Chưa tìm thấy tệp dữ liệu cổng Shopee: {json_path}")
+        raw_list = json.loads(json_path.read_text(encoding="utf-8"))
+        candidates: List[RawProductCandidate] = []
+        for idx, row in enumerate(raw_list[:limit]):
+            name = str(row.get("name") or f"Sản phẩm Shopee #{idx + 1}").strip()
+            pid = str(
+                row.get("product_id")
+                or hashlib.md5(name.encode("utf-8")).hexdigest()[:12]
+            )
+            price_vnd = max(1000, int(row.get("price_vnd") or 199000))
+            orig_price = int(row.get("original_price_vnd") or int(price_vnd * 1.25))
+            comm = float(row.get("commission_rate") or 10.0)
+            rating = float(row.get("rating") or 4.9)
+            sales = int(row.get("monthly_sales") or 1000)
+            source_url = str(row.get("source_url") or "https://affiliate.shopee.vn/offer/product_offer")
+            direct_aff = str(row.get("direct_affiliate_url") or "").strip() or None
+            imgs = [str(u) for u in row.get("image_urls", []) if u]
+            reviews = [
+                ReviewSample(
+                    author=str(r.get("author", "Khách hàng Shopee")),
+                    rating=float(r.get("rating", 5.0)),
+                    comment=str(r.get("comment", "")),
+                    variant=str(r.get("variant", "")),
+                )
+                for r in row.get("reviews", [])
+                if r.get("comment")
+            ]
+            if not reviews:
+                reviews = [
+                    ReviewSample(
+                        author="Người mua Shopee",
+                        rating=rating,
+                        comment=f"Sản phẩm {name[:40]} hoa hồng {comm:.1f}%, đánh giá tốt và lượt bán cao.",
+                    )
+                ]
+            candidates.append(
+                RawProductCandidate(
+                    product_id=pid,
+                    shop_id=str(row.get("shop_id") or "shopee_portal"),
+                    name=name,
+                    category=str(row.get("category") or "Shopee Offer"),
+                    price_vnd=price_vnd,
+                    original_price_vnd=max(price_vnd, orig_price),
+                    commission_rate=comm,
+                    rating=rating,
+                    monthly_sales=sales,
+                    source_url=source_url,
+                    specs=dict(row.get("specs") or {"Nguồn": "Shopee Affiliate Portal"}),
+                    reviews=reviews,
+                    image_urls=imgs,
+                    direct_affiliate_url=direct_aff,
+                )
+            )
+        return candidates
+
+    def _collect_from_affiliate_portal(self, limit: int) -> List[RawProductCandidate]:
+        """Connect directly to user's personal https://affiliate.shopee.vn/offer/product_offer via persistent Chromium."""
+        from playwright.sync_api import sync_playwright
+
+        profile_dir = self.settings.playwright_user_data_dir / "shopee_affiliate"
+        profile_dir.mkdir(parents=True, exist_ok=True)
+        portal_url = "https://affiliate.shopee.vn/offer/product_offer"
+        candidates: List[RawProductCandidate] = []
+
+        with sync_playwright() as p:
+            context = p.chromium.launch_persistent_context(
+                user_data_dir=str(profile_dir),
+                headless=False,
+                viewport={"width": 1366, "height": 860},
+                locale="vi-VN",
+            )
+            page = context.pages[0] if context.pages else context.new_page()
+            page.goto(portal_url, wait_until="domcontentloaded", timeout=35000)
+
+            # Wait for user login if redirected to Shopee account login/verification
+            deadline = time.time() + 120
+            logged_warning = False
+            while time.time() < deadline:
+                cur_url = page.url.lower()
+                if "offer/product_offer" in cur_url and "login" not in cur_url and "buyer/login" not in cur_url:
+                    break
+                if not logged_warning:
+                    self.logger.warning(
+                        "Tài khoản chưa đăng nhập Shopee Affiliate. Vui lòng đăng nhập trên cửa sổ trình duyệt vừa mở (chờ tối đa 120s)..."
+                    )
+                    logged_warning = True
+                page.wait_for_timeout(2000)
+
+            page.wait_for_timeout(3000)
+            extracted = page.evaluate(
+                """(maxItems) => {
+                    const cards = Array.from(document.querySelectorAll('.product-offer-item, [class*="offer-item"], [class*="product-card"], .affiliate-product-card, a[href*="/offer/product_offer/"]'));
+                    const seen = new Set();
+                    const out = [];
+                    for (const el of cards) {
+                        if (out.length >= maxItems) break;
+                        const text = (el.innerText || '').trim();
+                        if (!text || text.length < 10) continue;
+                        const linkEl = el.tagName === 'A' ? el : el.querySelector('a[href]');
+                        const href = linkEl ? linkEl.href : window.location.href;
+                        const imgEl = el.querySelector('img[src]');
+                        const img = imgEl ? imgEl.src : '';
+                        const lines = text.split('\\n').map(s => s.trim()).filter(Boolean);
+                        const name = lines[0] || 'Sản phẩm Shopee Affiliate';
+                        if (seen.has(name)) continue;
+                        seen.add(name);
+                        out.push({ name, raw_text: text, href, img });
+                    }
+                    return out;
+                }""",
+                limit * 2,
+            )
+
+            for idx, item in enumerate(extracted[:limit]):
+                raw_text = str(item.get("raw_text") or "")
+                price_m = re.search(r"([0-9][0-9\.,]{2,})\s*[đ₫]", raw_text)
+                price_vnd = 199000
+                if price_m:
+                    digits = re.sub(r"[^0-9]", "", price_m.group(1))
+                    if digits:
+                        price_vnd = max(1000, int(digits))
+
+                comm_m = re.search(r"(\d+(?:[\.,]\d+)?)\s*%", raw_text)
+                comm_rate = float(comm_m.group(1).replace(",", ".")) if comm_m else 10.0
+
+                href = str(item.get("href") or portal_url)
+                pid_m = re.search(r"/product_offer/(\d+)", href)
+                pid = pid_m.group(1) if pid_m else hashlib.md5(href.encode("utf-8")).hexdigest()[:12]
+                img = str(item.get("img") or "").strip()
+
+                candidates.append(
+                    RawProductCandidate(
+                        product_id=pid,
+                        shop_id="personal_portal",
+                        name=str(item.get("name") or f"Shopee Offer #{idx + 1}"),
+                        category="Shopee Affiliate Portal",
+                        price_vnd=price_vnd,
+                        original_price_vnd=int(price_vnd * 1.25),
+                        commission_rate=comm_rate,
+                        rating=4.9,
+                        monthly_sales=1200,
+                        source_url=href,
+                        specs={"Nguồn": "Cổng Shopee Affiliate Cá nhân"},
+                        reviews=[
+                            ReviewSample(
+                                author="Shopee Affiliate Portal",
+                                rating=4.9,
+                                comment=f"Sản phẩm trích xuất trực tiếp từ trang Hoa hồng sản phẩm ({comm_rate:.1f}%).",
+                            )
+                        ],
+                        image_urls=[img] if img else [],
+                    )
+                )
+
+            if candidates:
+                export_path = self.settings.workspace_dir / "live_portal_offers.json"
+                export_path.write_text(
+                    json.dumps(
+                        [
+                            {
+                                "product_id": c.product_id,
+                                "name": c.name,
+                                "price_vnd": c.price_vnd,
+                                "original_price_vnd": c.original_price_vnd,
+                                "commission_rate": c.commission_rate,
+                                "source_url": c.source_url,
+                                "image_urls": c.image_urls,
+                            }
+                            for c in candidates
+                        ],
+                        ensure_ascii=False,
+                        indent=2,
+                    ),
+                    encoding="utf-8",
+                )
+            context.close()
 
         return candidates
 

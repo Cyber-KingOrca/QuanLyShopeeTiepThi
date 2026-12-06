@@ -68,6 +68,7 @@ class ProductScoutAgent(BaseAgent):
                 links = self.link_converter.convert_for_channels(
                     origin_url=item.source_url,
                     showcase_code=showcase_code,
+                    direct_affiliate_url=item.direct_affiliate_url,
                 )
                 discount = (
                     int(round((1 - item.price_vnd / item.original_price_vnd) * 100))

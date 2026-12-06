@@ -1,0 +1,1557 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Văn phòng AI 3D — Shopee Affiliate Studio</title>
+  <style>
+    :root {
+      --bg-app: #f4f6fa;
+      --bg-panel: #ffffff;
+      --bg-muted: #f1f5f9;
+      --bg-stage: #eef3fb;
+      --border: #e2e8f0;
+      --text-main: #0f172a;
+      --text-sub: #64748b;
+      --accent: #2563eb;
+      --accent-soft: #dbeafe;
+      --shopee: #ee4d2d;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --blue: #3b82f6;
+      --gray: #94a3b8;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    }
+
+    body[data-theme="honey"] {
+      --bg-app: #fbf7ef;
+      --bg-panel: #fffdf8;
+      --bg-muted: #f5ecdc;
+      --bg-stage: #f8f0df;
+      --border: #e7dcc6;
+      --text-main: #2c2416;
+      --text-sub: #7a6a4f;
+      --accent: #d97706;
+      --accent-soft: #fef3c7;
+    }
+    body[data-theme="navy"] {
+      --bg-app: #0b1324;
+      --bg-panel: #111c33;
+      --bg-muted: #192848;
+      --bg-stage: #0e1930;
+      --border: #24365b;
+      --text-main: #f1f5f9;
+      --text-sub: #94a3b8;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.16);
+    }
+    body[data-theme="blueprint"] {
+      --bg-app: #e8f1fb;
+      --bg-panel: #f5faff;
+      --bg-muted: #dceafb;
+      --bg-stage: #dbeafe;
+      --border: #bfdbfe;
+      --text-main: #0c2448;
+      --text-sub: #3b6396;
+      --accent: #1d4ed8;
+      --accent-soft: #dbeafe;
+    }
+    body[data-theme="graphite"] {
+      --bg-app: #16181d;
+      --bg-panel: #1f222a;
+      --bg-muted: #2a2e38;
+      --bg-stage: #1a1d24;
+      --border: #343946;
+      --text-main: #f3f4f6;
+      --text-sub: #9ca3af;
+      --accent: #f97316;
+      --accent-soft: rgba(249, 115, 22, 0.16);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg-app);
+      color: var(--text-main);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* TOP HEADER */
+    .topbar {
+      height: 54px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: 0.3px;
+    }
+    .brand-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, var(--shopee), #ff7a45);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 16px;
+      box-shadow: 0 4px 10px rgba(238, 77, 45, 0.28);
+    }
+    .brand-sub {
+      font-weight: 500;
+      font-size: 12px;
+      color: var(--text-sub);
+      margin-left: 4px;
+    }
+    .themes {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-muted);
+      padding: 4px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+    .theme-btn {
+      border: 0;
+      background: transparent;
+      color: var(--text-sub);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .theme-btn.active {
+      background: var(--text-main);
+      color: var(--bg-panel);
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      color: var(--text-main);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:hover { filter: brightness(0.97); }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .btn-shopee {
+      background: var(--shopee);
+      color: #fff;
+      border-color: var(--shopee);
+    }
+    .pill-count {
+      background: rgba(255,255,255,0.22);
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+    }
+
+    /* MAIN 3-COLUMN WORKSPACE */
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 238px 1fr 310px;
+      min-height: 0;
+    }
+
+    /* LEFT SIDEBAR */
+    .sidebar {
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 12px;
+      gap: 10px;
+    }
+    .nav-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .nav-tab {
+      border: 0;
+      background: transparent;
+      color: var(--text-sub);
+      text-align: left;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .nav-tab.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-sub);
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      margin: 6px 4px 2px;
+    }
+    .dept-item {
+      border: 1px solid transparent;
+      background: transparent;
+      width: 100%;
+      text-align: left;
+      padding: 8px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      color: var(--text-main);
+      transition: 0.15s;
+    }
+    .dept-item:hover {
+      background: var(--bg-muted);
+    }
+    .dept-item.selected {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+    .dept-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .dept-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .dot.working { background: var(--green); box-shadow: 0 0 0 4px rgba(16,185,129,0.2); }
+    .dot.review { background: var(--amber); box-shadow: 0 0 0 4px rgba(245,158,11,0.2); }
+    .dot.handoff { background: var(--blue); box-shadow: 0 0 0 4px rgba(59,130,246,0.2); }
+    .dot.idle { background: var(--gray); }
+    .dept-sub {
+      font-size: 11px;
+      color: var(--text-sub);
+      padding-left: 16px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* CENTER STAGE + ANALYTICS */
+    .center-col {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+    }
+    .stage-wrap {
+      position: relative;
+      flex: 1.35;
+      min-height: 320px;
+      background: var(--bg-stage);
+      overflow: hidden;
+    }
+    #office-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    #office-canvas:active { cursor: grabbing; }
+    #labels-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .room-badge {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(255, 255, 255, 0.94);
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+      pointer-events: auto;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.12s;
+    }
+    .room-badge:hover { transform: translate(-50%, -54%) scale(1.04); }
+    .room-badge .count {
+      font-weight: 600;
+      color: #64748b;
+      font-size: 10.5px;
+    }
+
+    /* HUD OVERLAYS */
+    .hud-tl {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(255, 255, 255, 0.92);
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 9px 12px;
+      font-size: 11.5px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(6px);
+      z-index: 5;
+    }
+    body[data-theme="navy"] .hud-tl,
+    body[data-theme="graphite"] .hud-tl,
+    body[data-theme="navy"] .room-badge,
+    body[data-theme="graphite"] .room-badge {
+      background: rgba(17, 28, 51, 0.92);
+      color: #f1f5f9;
+      border-color: #334155;
+    }
+    .legend-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 5px;
+      flex-wrap: wrap;
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+
+    .hud-bottom {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 5;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .hud-group {
+      display: flex;
+      gap: 6px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      padding: 4px;
+      border-radius: 999px;
+      box-shadow: var(--shadow);
+      pointer-events: auto;
+    }
+    .hud-btn {
+      border: 0;
+      background: transparent;
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .hud-btn.active {
+      background: var(--text-main);
+      color: var(--bg-panel);
+    }
+
+    /* INSPECTOR CARD MODAL OVER STAGE */
+    .inspector-card {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      width: 315px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.18);
+      z-index: 15;
+      display: none;
+    }
+    .inspector-card.open { display: block; }
+    .insp-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .insp-floor { font-size: 10.5px; font-weight: 700; color: var(--text-sub); }
+    .insp-title { font-size: 18px; font-weight: 800; margin: 2px 0 6px; }
+    .insp-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--bg-muted);
+    }
+    .insp-desc { font-size: 12.5px; color: var(--text-sub); line-height: 1.45; margin: 8px 0; }
+    .progress-bar {
+      height: 7px;
+      background: var(--bg-muted);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 6px 0 10px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--green));
+      width: 100%;
+      transition: width 0.3s;
+    }
+    .cmd-box {
+      background: var(--bg-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      color: var(--text-main);
+      margin-bottom: 10px;
+      word-break: break-all;
+    }
+    .insp-actions { display: flex; gap: 8px; }
+    .insp-actions .btn { flex: 1; justify-content: center; }
+
+    /* BOTTOM ANALYTICS STRIP */
+    .analytics {
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border);
+      padding: 10px 14px;
+      overflow-y: auto;
+      max-height: 44%;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .kpi-card {
+      background: var(--bg-app);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 12px;
+    }
+    .kpi-label { font-size: 11.5px; color: var(--text-sub); font-weight: 600; }
+    .kpi-val { font-size: 24px; font-weight: 800; margin: 2px 0; }
+    .kpi-sub { font-size: 11px; color: var(--text-sub); }
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 1.1fr 1.1fr 0.9fr;
+      gap: 10px;
+    }
+    .chart-box {
+      background: var(--bg-app);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 12px;
+    }
+    .chart-title {
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .funnel-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      margin-bottom: 5px;
+    }
+    .funnel-lbl { width: 96px; color: var(--text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .funnel-track { flex: 1; height: 8px; background: var(--bg-muted); border-radius: 99px; overflow: hidden; }
+    .funnel-fill { height: 100%; border-radius: 99px; }
+    .heatmap-table { width: 100%; border-collapse: separate; border-spacing: 3px; font-size: 10px; }
+    .hm-cell {
+      height: 16px;
+      border-radius: 4px;
+      text-align: center;
+      font-weight: 700;
+      color: #fff;
+      font-size: 9.5px;
+    }
+    .bars-wrap {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      height: 92px;
+      gap: 6px;
+      padding-top: 8px;
+    }
+    .bar-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      height: 100%;
+      justify-content: flex-end;
+      gap: 3px;
+    }
+    .bar-stack {
+      width: 100%;
+      max-width: 20px;
+      display: flex;
+      flex-direction: column-reverse;
+      border-radius: 4px;
+      overflow: hidden;
+      background: var(--bg-muted);
+    }
+    .bar-day { font-size: 10px; color: var(--text-sub); }
+    .donut-wrap { display: flex; align-items: center; gap: 10px; }
+    .donut-legend { font-size: 11px; display: flex; flex-direction: column; gap: 4px; }
+
+    /* RIGHT PANEL: DIRECTOR CHAT & LIVE LOGS */
+    .right-panel {
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .rp-head {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .rp-title { font-size: 13px; font-weight: 800; letter-spacing: 0.4px; }
+    .rp-logs {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .chat-msg {
+      background: var(--bg-muted);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+    .chat-msg.user {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      align-self: flex-end;
+      max-width: 90%;
+    }
+    .log-item {
+      font-size: 11.5px;
+      border-left: 3px solid var(--accent);
+      padding: 4px 8px;
+      background: var(--bg-app);
+      border-radius: 0 8px 8px 0;
+    }
+    .log-time { font-size: 10px; color: var(--text-sub); font-weight: 700; }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      padding: 8px 12px 4px;
+      border-top: 1px solid var(--border);
+    }
+    .chip {
+      border: 1px solid var(--border);
+      background: var(--bg-app);
+      color: var(--text-main);
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .chip:hover { border-color: var(--accent); color: var(--accent); }
+    .chat-form {
+      display: flex;
+      gap: 6px;
+      padding: 8px 12px 12px;
+    }
+    .chat-form input {
+      flex: 1;
+      border: 1px solid var(--border);
+      background: var(--bg-app);
+      color: var(--text-main);
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-size: 12.5px;
+    }
+
+    /* APPROVAL DRAWER */
+    .drawer {
+      position: fixed;
+      top: 54px;
+      right: 0;
+      bottom: 0;
+      width: min(760px, 95vw);
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      box-shadow: -12px 0 36px rgba(15, 23, 42, 0.18);
+      z-index: 40;
+      display: none;
+      flex-direction: column;
+    }
+    .drawer.open { display: flex; }
+    .drawer-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .job-card {
+      border: 1px solid var(--border);
+      background: var(--bg-app);
+      border-radius: 12px;
+      padding: 12px;
+      display: grid;
+      grid-template-columns: 150px 1fr;
+      gap: 14px;
+    }
+    .job-card video {
+      width: 150px;
+      border-radius: 10px;
+      background: #000;
+    }
+  </style>
+</head>
+<body data-theme="studio">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">🛍️</div>
+      <span>VĂN PHÒNG AI 3D</span>
+      <span class="brand-sub">• Shopee Affiliate Studio</span>
+    </div>
+
+    <div class="themes" id="theme-switcher">
+      <button class="theme-btn" data-theme="honey">Giấy mật ong</button>
+      <button class="theme-btn" data-theme="navy">Navy đêm</button>
+      <button class="theme-btn" data-theme="blueprint">Bản vẽ</button>
+      <button class="theme-btn active" data-theme="studio">Studio trắng</button>
+      <button class="theme-btn" data-theme="graphite">Than chì</button>
+    </div>
+
+    <div class="top-actions">
+      <button class="btn" id="btn-open-drawer">🎬 Chờ duyệt <span class="pill-count" id="top-pending-badge">0</span></button>
+      <a class="btn" href="/showcase" target="_blank">🛒 Giỏ hàng</a>
+      <button class="btn btn-shopee" id="btn-quick-run">⚡ Chạy Pipeline</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- LEFT SIDEBAR -->
+    <aside class="sidebar">
+      <div class="nav-group">
+        <button class="nav-tab active" onclick="resetCamera()">🏢 Tổng quan 3D</button>
+        <button class="nav-tab" onclick="toggleDrawer(true)">📋 Hàng đợi duyệt <span id="nav-pending">0</span></button>
+        <button class="nav-tab" onclick="sendDirectorPrompt('Báo cáo hôm nay')">📊 Báo cáo ngày</button>
+      </div>
+
+      <div class="section-title">Phòng ban (6 Agent)</div>
+      <div id="dept-list"></div>
+    </aside>
+
+    <!-- CENTER 3D STAGE + ANALYTICS -->
+    <section class="center-col">
+      <div class="stage-wrap" id="stage-wrap">
+        <canvas id="office-canvas"></canvas>
+        <div id="labels-layer"></div>
+
+        <div class="hud-tl">
+          <div><strong id="live-clock">Dữ liệu thật • cập nhật --:--:--</strong></div>
+          <div class="legend-row">
+            <span class="legend-item"><i class="dot working"></i> Đang làm</span>
+            <span class="legend-item"><i class="dot review"></i> Chờ duyệt</span>
+            <span class="legend-item"><i class="dot handoff"></i> Bàn giao</span>
+            <span class="legend-item"><i class="dot idle"></i> Nghỉ ngơi</span>
+          </div>
+        </div>
+
+        <div class="inspector-card" id="inspector-card">
+          <div class="insp-head">
+            <div>
+              <div class="insp-floor" id="insp-floor">TẦNG 1</div>
+              <div class="insp-title" id="insp-title">Phòng ban</div>
+            </div>
+            <button class="btn" onclick="closeInspector()">✕</button>
+          </div>
+          <div class="insp-badge" id="insp-badge"><i class="dot idle"></i> <span>Sẵn sàng</span></div>
+          <p class="insp-desc" id="insp-desc"></p>
+          <div style="font-size:11.5px;display:flex;justify-content:space-between;">
+            <span id="insp-task-label">Tác vụ hiện tại</span>
+            <strong id="insp-progress-txt">100%</strong>
+          </div>
+          <div class="progress-bar"><div class="progress-fill" id="insp-progress-bar"></div></div>
+          <div class="cmd-box" id="insp-cmd"></div>
+          <div class="insp-actions">
+            <button class="btn btn-primary" id="insp-assign-btn">Giao việc</button>
+            <button class="btn" onclick="closeInspector()">Đóng</button>
+          </div>
+        </div>
+
+        <div class="hud-bottom">
+          <div class="hud-group">
+            <button class="hud-btn active" onclick="resetCamera()">Toàn cảnh</button>
+            <button class="hud-btn" id="btn-autorotate" onclick="toggleAutoRotate()">Tự xoay</button>
+          </div>
+          <div class="hud-group">
+            <button class="hud-btn" onclick="focusZone('marketing')">1 Phòng Marketing</button>
+            <button class="hud-btn" onclick="focusZone('studio')">2 Xưởng Video</button>
+            <button class="hud-btn" onclick="focusZone('publishing')">3 Khu Phát hành</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ANALYTICS STRIP -->
+      <div class="analytics">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Sản phẩm & Giỏ hàng</div>
+            <div class="kpi-val" id="kpi-products">0</div>
+            <div class="kpi-sub" id="kpi-products-sub">0 mã trưng bày • 0 click</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Chờ kiểm duyệt</div>
+            <div class="kpi-val" id="kpi-pending" style="color:var(--amber)">0</div>
+            <div class="kpi-sub">4 kênh: YT / Shopee / FB / TikTok</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Video 9:16 đã dựng</div>
+            <div class="kpi-val" id="kpi-videos" style="color:var(--accent)">0</div>
+            <div class="kpi-sub" id="kpi-scripts-sub">0 kịch bản SEO hoàn tất</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Đã xuất bản / Tổng job</div>
+            <div class="kpi-val" id="kpi-published" style="color:var(--green)">0</div>
+            <div class="kpi-sub" id="kpi-jobs-sub">0 tổng lượt phân phối</div>
+          </div>
+        </div>
+
+        <div class="charts-grid">
+          <div class="chart-box">
+            <div class="chart-title"><span>Dòng chảy bài</span></div>
+            <div id="chart-funnel"></div>
+          </div>
+          <div class="chart-box">
+            <div class="chart-title"><span>Lịch 4 kênh / 7 ngày</span></div>
+            <div id="chart-heatmap"></div>
+          </div>
+          <div class="chart-box">
+            <div class="chart-title"><span>Hoạt động 7 ngày</span></div>
+            <div class="bars-wrap" id="chart-bars"></div>
+          </div>
+          <div class="chart-box">
+            <div class="chart-title"><span>Tỷ lệ kênh phân phối</span></div>
+            <div class="donut-wrap" id="chart-donut"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT PANEL: DIRECTOR CHAT & LIVE LOGS -->
+    <aside class="right-panel">
+      <div class="rp-head">
+        <div>
+          <div class="rp-title">🤖 HỎI GIÁM ĐỐC</div>
+          <div style="font-size:11px;color:var(--text-sub)" id="rp-status-sub">Agent điều phối sẵn sàng</div>
+        </div>
+        <button class="btn" onclick="fetchOfficeState()" style="padding:4px 8px;font-size:11px">Làm mới</button>
+      </div>
+
+      <div class="rp-logs" id="rp-feed"></div>
+
+      <div class="chips">
+        <button class="chip" onclick="sendDirectorPrompt('Chạy săn 1 sản phẩm')">▶ Chạy săn 1 SP</button>
+        <button class="chip" onclick="sendDirectorPrompt('Báo cáo hôm nay')">📊 Báo cáo</button>
+        <button class="chip" onclick="sendDirectorPrompt('Mở duyệt video')">🎬 Duyệt video</button>
+        <button class="chip" onclick="sendDirectorPrompt('Kiểm tra giỏ hàng')">🛒 Giỏ hàng</button>
+      </div>
+
+      <form class="chat-form" id="chat-form">
+        <input id="chat-input" type="text" placeholder="Ra lệnh cho Giám đốc AI..." autocomplete="off" />
+        <button class="btn btn-primary" type="submit">Gửi</button>
+      </form>
+    </aside>
+  </main>
+
+  <!-- APPROVAL & 9:16 VIDEO PREVIEW DRAWER -->
+  <div class="drawer" id="approval-drawer">
+    <div class="drawer-head">
+      <div>
+        <strong style="font-size:16px">🎬 Hàng đợi Duyệt & Xuất bản Video 9:16</strong>
+        <div style="font-size:12px;color:var(--text-sub)">Xem trước video thực tế, caption SEO, link Sub-ID và duyệt đăng</div>
+      </div>
+      <button class="btn" onclick="toggleDrawer(false)">Đóng ✕</button>
+    </div>
+    <div class="drawer-body" id="drawer-jobs"></div>
+  </div>
+
+  <script src="/static/js/three.min.js"></script>
+  <script src="/static/js/OrbitControls.js"></script>
+  <script>
+    const STATUS_TEXT = {
+      working: "Đang làm",
+      review: "Chờ duyệt",
+      handoff: "Bàn giao",
+      idle: "Rảnh / Nghỉ ngơi",
+    };
+
+    const THEMES_3D = {
+      studio:    { bg: 0xeef3fb, floor: 0xffffff, grid: 0xdbe3f0, wall: 0xffffff, glass: 0x93c5fd },
+      honey:     { bg: 0xf8f0df, floor: 0xfffaf0, grid: 0xe7dcc6, wall: 0xfffdf7, glass: 0xfcd34d },
+      navy:      { bg: 0x0e1930, floor: 0x162442, grid: 0x233863, wall: 0x1e3054, glass: 0x38bdf8 },
+      blueprint: { bg: 0xdbeafe, floor: 0xf0f7ff, grid: 0xbfdbfe, wall: 0xf8fbff, glass: 0x60a5fa },
+      graphite:  { bg: 0x1a1d24, floor: 0x242833, grid: 0x343a49, wall: 0x2e3340, glass: 0xf97316 },
+    };
+
+    const ROOM_LAYOUT = {
+      orchestrator: { x: -7.5, z: -5.0, w: 6.2, d: 5.2, color: 0x1e3a8a, desk: [-7.5, -5.2], rest: [-6.0, -3.5] },
+      scout:        { x:  0.0, z: -5.0, w: 6.2, d: 5.2, color: 0xee4d2d, desk: [ 0.0, -5.2], rest: [ 1.6, -3.6] },
+      strategist:   { x:  7.5, z: -5.0, w: 6.2, d: 5.2, color: 0x7c3aed, desk: [ 7.5, -5.2], rest: [ 8.8, -3.6] },
+      producer:     { x: -7.5, z:  4.2, w: 6.2, d: 5.4, color: 0x0891b2, desk: [-7.5,  4.0], rest: [-5.8,  5.6] },
+      publisher:    { x:  0.0, z:  4.2, w: 6.2, d: 5.4, color: 0x10b981, desk: [ 0.0,  4.0], rest: [ 1.5,  5.6] },
+      portal_check: { x:  7.5, z:  4.2, w: 6.2, d: 5.4, color: 0xf59e0b, desk: [ 7.5,  4.0], rest: [ 8.6,  5.6] },
+    };
+
+    let officeState = null;
+    let selectedDeptId = null;
+    let autoRotate = false;
+    let currentTheme = "studio";
+
+    // THREE.JS GLOBALS
+    let scene, camera, renderer, controls, floorMesh, gridHelper;
+    const wallMeshes = [];
+    const glassMeshes = [];
+    const agentRigs = {};
+    const clickableTargets = [];
+    let useWebGL = true;
+
+    function init3DOffice() {
+      const canvas = document.getElementById("office-canvas");
+      const wrap = document.getElementById("stage-wrap");
+      const width = wrap.clientWidth || 800;
+      const height = wrap.clientHeight || 420;
+
+      try {
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(width, height, false);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      } catch (err) {
+        useWebGL = false;
+        console.warn("WebGL fallback triggered:", err);
+        startCanvas2DFallback();
+        return;
+      }
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(THEMES_3D[currentTheme].bg);
+
+      camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 120);
+      camera.position.set(16, 15.5, 19);
+
+      controls = new THREE.OrbitControls(camera, canvas);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.maxPolarAngle = Math.PI / 2.25;
+      controls.minDistance = 10;
+      controls.maxDistance = 38;
+      controls.target.set(0, 0.4, -0.3);
+
+      const hemi = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 0.85);
+      scene.add(hemi);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.78);
+      dirLight.position.set(14, 22, 16);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.set(1024, 1024);
+      dirLight.shadow.camera.near = 2;
+      dirLight.shadow.camera.far = 60;
+      dirLight.shadow.camera.left = -16;
+      dirLight.shadow.camera.right = 16;
+      dirLight.shadow.camera.top = 14;
+      dirLight.shadow.camera.bottom = -14;
+      scene.add(dirLight);
+
+      // Floor Slab
+      floorMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(24, 0.35, 17),
+        new THREE.MeshStandardMaterial({ color: THEMES_3D[currentTheme].floor, roughness: 0.85 })
+      );
+      floorMesh.position.set(0, -0.18, -0.3);
+      floorMesh.receiveShadow = true;
+      scene.add(floorMesh);
+
+      gridHelper = new THREE.GridHelper(24, 24, THEMES_3D[currentTheme].grid, THEMES_3D[currentTheme].grid);
+      gridHelper.position.set(0, 0.01, -0.3);
+      scene.add(gridHelper);
+
+      // Build 6 Rooms with glass partitions, furniture & animated agent rigs
+      Object.entries(ROOM_LAYOUT).forEach(([id, cfg]) => {
+        buildRoom(id, cfg);
+        buildAgentRig(id, cfg);
+      });
+
+      // Decorative Office Plants & Hallway Carpet
+      const carpet = new THREE.Mesh(
+        new THREE.BoxGeometry(22.4, 0.03, 2.2),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.9 })
+      );
+      carpet.position.set(0, 0.015, -0.45);
+      carpet.receiveShadow = true;
+      scene.add(carpet);
+
+      [[-10.8, -0.45], [10.8, -0.45], [-3.8, -7.8], [3.8, 7.0]].forEach(([px, pz]) => {
+        buildPlant(px, pz);
+      });
+
+      // Click Picking on 3D Scene
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let downPos = null;
+      canvas.addEventListener("pointerdown", (e) => { downPos = { x: e.clientX, y: e.clientY }; });
+      canvas.addEventListener("pointerup", (e) => {
+        if (!downPos) return;
+        const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+        if (dist > 6) return;
+        const rect = canvas.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(clickableTargets, true);
+        if (hits.length > 0) {
+          let obj = hits[0].object;
+          while (obj && !obj.userData.deptId) obj = obj.parent;
+          if (obj && obj.userData.deptId) selectDepartment(obj.userData.deptId);
+        }
+      });
+
+      window.addEventListener("resize", () => {
+        const w = wrap.clientWidth || 800;
+        const h = wrap.clientHeight || 420;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+      });
+
+      animate3D();
+    }
+
+    function buildRoom(id, cfg) {
+      const group = new THREE.Group();
+      group.userData.deptId = id;
+
+      // Colored subtle floor pad
+      const pad = new THREE.Mesh(
+        new THREE.BoxGeometry(cfg.w - 0.3, 0.04, cfg.d - 0.3),
+        new THREE.MeshStandardMaterial({ color: cfg.color, transparent: true, opacity: 0.08 })
+      );
+      pad.position.set(cfg.x, 0.02, cfg.z);
+      pad.receiveShadow = true;
+      group.add(pad);
+
+      // Architectural low walls + translucent glass upper panels
+      const wallMat = new THREE.MeshStandardMaterial({ color: THEMES_3D[currentTheme].wall, roughness: 0.7 });
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: THEMES_3D[currentTheme].glass,
+        transparent: true,
+        opacity: 0.28,
+        roughness: 0.15,
+      });
+      wallMeshes.push(wallMat);
+      glassMeshes.push(glassMat);
+
+      const addPartition = (x, z, sx, sz) => {
+        const base = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.55, sz), wallMat);
+        base.position.set(x, 0.275, z);
+        base.castShadow = true;
+        base.receiveShadow = true;
+        group.add(base);
+
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.95, sz), glassMat);
+        glass.position.set(x, 1.02, z);
+        group.add(glass);
+      };
+
+      // Back & side partitions leaving hallway door open
+      addPartition(cfg.x, cfg.z - cfg.d / 2, cfg.w, 0.12);
+      addPartition(cfg.x - cfg.w / 2, cfg.z, 0.12, cfg.d);
+      addPartition(cfg.x + cfg.w / 2, cfg.z, 0.12, cfg.d);
+
+      // Desk + Chair + Monitor
+      const desk = new THREE.Mesh(
+        new THREE.BoxGeometry(2.3, 0.12, 1.15),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 })
+      );
+      desk.position.set(cfg.desk[0], 0.75, cfg.desk[1]);
+      desk.castShadow = true;
+      desk.receiveShadow = true;
+      group.add(desk);
+
+      // Desk legs
+      [[-1.0, -0.45], [1.0, -0.45], [-1.0, 0.45], [1.0, 0.45]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(
+          new THREE.BoxGeometry(0.08, 0.75, 0.08),
+          new THREE.MeshStandardMaterial({ color: 0x94a3b8 })
+        );
+        leg.position.set(cfg.desk[0] + lx, 0.375, cfg.desk[1] + lz);
+        group.add(leg);
+      });
+
+      // Glowing Monitor Screen
+      const screen = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 0.65, 0.07),
+        new THREE.MeshStandardMaterial({
+          color: 0x0f172a,
+          emissive: cfg.color,
+          emissiveIntensity: 0.45,
+        })
+      );
+      screen.position.set(cfg.desk[0], 1.18, cfg.desk[1] - 0.32);
+      screen.castShadow = true;
+      group.add(screen);
+
+      // Sofa / Lounge bench in resting corner (for idle/resting agents)
+      const sofa = new THREE.Mesh(
+        new THREE.BoxGeometry(1.45, 0.42, 0.72),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.8 })
+      );
+      sofa.position.set(cfg.rest[0], 0.21, cfg.rest[1]);
+      sofa.castShadow = true;
+      group.add(sofa);
+
+      scene.add(group);
+      clickableTargets.push(group);
+    }
+
+    function buildPlant(x, z) {
+      const pot = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.18, 0.38, 12),
+        new THREE.MeshStandardMaterial({ color: 0xd97706 })
+      );
+      pot.position.set(x, 0.19, z);
+      pot.castShadow = true;
+      scene.add(pot);
+
+      const leaves = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.36, 0),
+        new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.7 })
+      );
+      leaves.position.set(x, 0.62, z);
+      leaves.castShadow = true;
+      scene.add(leaves);
+    }
+
+    function buildAgentRig(id, cfg) {
+      const rig = new THREE.Group();
+      rig.userData.deptId = id;
+
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.26, 0.32, 0.78, 14),
+        new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.45 })
+      );
+      body.position.y = 0.65;
+      body.castShadow = true;
+      rig.add(body);
+
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 16, 16),
+        new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 })
+      );
+      head.position.y = 1.24;
+      head.castShadow = true;
+      rig.add(head);
+
+      const beacon = new THREE.Mesh(
+        new THREE.SphereGeometry(0.1, 10, 10),
+        new THREE.MeshBasicMaterial({ color: 0x10b981 })
+      );
+      beacon.position.y = 1.66;
+      rig.add(beacon);
+
+      rig.position.set(cfg.desk[0], 0, cfg.desk[1] + 0.65);
+      scene.add(rig);
+      clickableTargets.push(rig);
+
+      agentRigs[id] = {
+        rig,
+        head,
+        beacon,
+        cfg,
+        status: "idle",
+      };
+    }
+
+    function animate3D() {
+      requestAnimationFrame(animate3D);
+      const t = performance.now() * 0.001;
+
+      if (autoRotate && controls) {
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 1.1;
+      } else if (controls) {
+        controls.autoRotate = false;
+      }
+      if (controls) controls.update();
+
+      Object.entries(agentRigs).forEach(([id, item], idx) => {
+        const { rig, head, beacon, cfg, status } = item;
+        let tx = cfg.desk[0];
+        let tz = cfg.desk[1] + 0.65;
+
+        if (status === "working") {
+          beacon.material.color.setHex(0x10b981);
+          rig.position.y = Math.abs(Math.sin(t * 5 + idx)) * 0.05;
+          head.rotation.y = Math.sin(t * 2.4 + idx) * 0.22;
+        } else if (status === "review") {
+          beacon.material.color.setHex(0xf59e0b);
+          rig.position.y = Math.sin(t * 2 + idx) * 0.025;
+          head.rotation.y = Math.sin(t * 1.1 + idx) * 0.15;
+        } else if (status === "handoff") {
+          beacon.material.color.setHex(0x3b82f6);
+          tx = cfg.desk[0] + Math.sin(t * 1.6 + idx) * 1.4;
+          tz = cfg.desk[1] + 1.9;
+          rig.position.y = Math.abs(Math.sin(t * 8)) * 0.08;
+        } else {
+          // Resting at lounge sofa
+          beacon.material.color.setHex(0x94a3b8);
+          tx = cfg.rest[0];
+          tz = cfg.rest[1] + 0.2;
+          rig.position.y = Math.sin(t * 1.5 + idx) * 0.015;
+          head.rotation.y = 0;
+        }
+
+        rig.position.x += (tx - rig.position.x) * 0.08;
+        rig.position.z += (tz - rig.position.z) * 0.08;
+        beacon.position.y = 1.66 + Math.sin(t * 3 + idx) * 0.05;
+      });
+
+      renderer.render(scene, camera);
+      updateProjectedLabels();
+    }
+
+    function updateProjectedLabels() {
+      if (!useWebGL || !camera || !renderer) return;
+      const wrap = document.getElementById("stage-wrap");
+      const w = wrap.clientWidth;
+      const h = wrap.clientHeight;
+      const layer = document.getElementById("labels-layer");
+
+      Object.entries(ROOM_LAYOUT).forEach(([id, cfg]) => {
+        const badge = document.getElementById(`badge-${id}`);
+        if (!badge) return;
+        const vec = new THREE.Vector3(cfg.x, 2.05, cfg.z);
+        vec.project(camera);
+        if (vec.z > 1) {
+          badge.style.display = "none";
+          return;
+        }
+        badge.style.display = "inline-flex";
+        badge.style.left = `${(vec.x * 0.5 + 0.5) * w}px`;
+        badge.style.top = `${(-vec.y * 0.5 + 0.5) * h}px`;
+      });
+    }
+
+    function startCanvas2DFallback() {
+      const canvas = document.getElementById("office-canvas");
+      const ctx = canvas.getContext("2d");
+      const draw = () => {
+        const wrap = document.getElementById("stage-wrap");
+        canvas.width = wrap.clientWidth;
+        canvas.height = wrap.clientHeight;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--bg-stage");
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        const layer = document.getElementById("labels-layer");
+        Object.entries(ROOM_LAYOUT).forEach(([id, cfg], idx) => {
+          const col = idx % 3;
+          const row = Math.floor(idx / 3);
+          const bx = (col + 0.5) * (canvas.width / 3);
+          const by = (row + 0.5) * (canvas.height / 2);
+          ctx.fillStyle = "rgba(255,255,255,0.85)";
+          ctx.strokeStyle = "#cbd5e1";
+          ctx.fillRect(bx - 110, by - 65, 220, 130);
+          ctx.strokeRect(bx - 110, by - 65, 220, 130);
+          const badge = document.getElementById(`badge-${id}`);
+          if (badge) {
+            badge.style.display = "inline-flex";
+            badge.style.left = `${bx}px`;
+            badge.style.top = `${by}px`;
+          }
+        });
+        requestAnimationFrame(draw);
+      };
+      draw();
+    }
+
+    function focusCamera(x, y, z, tx, ty, tz) {
+      if (!useWebGL || !camera || !controls) return;
+      camera.position.set(x, y, z);
+      controls.target.set(tx, ty, tz);
+      controls.update();
+    }
+    function resetCamera() { focusCamera(16, 15.5, 19, 0, 0.4, -0.3); }
+    function focusZone(zone) {
+      if (zone === "marketing") focusCamera(4, 12, 7, -1, 0.4, -5);
+      else if (zone === "studio") focusCamera(-12, 11, 13, -7.5, 0.4, 4.2);
+      else focusCamera(11, 11, 13, 3.8, 0.4, 4.2);
+    }
+    function toggleAutoRotate() {
+      autoRotate = !autoRotate;
+      document.getElementById("btn-autorotate").classList.toggle("active", autoRotate);
+    }
+
+    function selectDepartment(deptId) {
+      selectedDeptId = deptId;
+      document.querySelectorAll(".dept-item").forEach((el) => {
+        el.classList.toggle("selected", el.dataset.id === deptId);
+      });
+      const cfg = ROOM_LAYOUT[deptId];
+      if (cfg) focusCamera(cfg.x + 7.5, 9.5, cfg.z + 8.5, cfg.x, 0.5, cfg.z);
+
+      const dept = (officeState?.departments || []).find((d) => d.id === deptId);
+      if (!dept) return;
+      document.getElementById("insp-floor").textContent = dept.floor;
+      document.getElementById("insp-title").textContent = dept.name;
+      document.getElementById("insp-desc").textContent = dept.role_desc;
+      document.getElementById("insp-task-label").textContent = dept.current_task;
+      document.getElementById("insp-progress-txt").textContent = `${dept.progress}%`;
+      document.getElementById("insp-progress-bar").style.width = `${dept.progress}%`;
+      document.getElementById("insp-cmd").textContent = dept.command_hint;
+      document.getElementById("insp-badge").innerHTML = `<i class="dot ${dept.status}"></i> <span>${STATUS_TEXT[dept.status] || dept.status}</span>`;
+
+      document.getElementById("insp-assign-btn").onclick = () => assignDepartment(dept.id, dept.name);
+      document.getElementById("inspector-card").classList.add("open");
+    }
+    function closeInspector() {
+      document.getElementById("inspector-card").classList.remove("open");
+    }
+
+    async function assignDepartment(deptId, name) {
+      const res = await fetch("/api/office/assign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          department: deptId,
+          prompt: `Thực thi tác vụ phòng ${name}`,
+          limit: 1,
+          source: "auto",
+        }),
+      });
+      const data = await res.json();
+      appendChatBubble(data.message, false);
+      fetchOfficeState();
+    }
+
+    // THEME SWITCHING
+    document.querySelectorAll(".theme-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentTheme = btn.dataset.theme;
+        document.body.setAttribute("data-theme", currentTheme);
+        document.querySelectorAll(".theme-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        if (useWebGL && scene) {
+          const pal = THEMES_3D[currentTheme];
+          scene.background = new THREE.Color(pal.bg);
+          floorMesh.material.color.setHex(pal.floor);
+          wallMeshes.forEach((m) => m.color.setHex(pal.wall));
+          glassMeshes.forEach((m) => m.color.setHex(pal.glass));
+        }
+      });
+    });
+
+    // DATA SYNC & CHARTS
+    async function fetchOfficeState() {
+      try {
+        const res = await fetch("/api/office/state");
+        const data = await res.json();
+        officeState = data;
+        renderState(data);
+      } catch (e) {
+        console.error("Failed loading office state:", e);
+      }
+    }
+
+    function renderState(data) {
+      document.getElementById("live-clock").textContent = `Dữ liệu thật • cập nhật ${data.updated_at}`;
+      document.getElementById("top-pending-badge").textContent = data.kpis.pending_approval;
+      document.getElementById("nav-pending").textContent = data.kpis.pending_approval;
+      document.getElementById("rp-status-sub").textContent = data.busy
+        ? "Đang thực thi dây chuyền Multi-Agent..."
+        : "Agent điều phối sẵn sàng";
+
+      // Sidebar & 3D Labels
+      const listEl = document.getElementById("dept-list");
+      const labelsLayer = document.getElementById("labels-layer");
+      listEl.innerHTML = "";
+
+      data.departments.forEach((d) => {
+        if (agentRigs[d.id]) agentRigs[d.id].status = d.status;
+
+        const btn = document.createElement("button");
+        btn.className = `dept-item ${selectedDeptId === d.id ? "selected" : ""}`;
+        btn.dataset.id = d.id;
+        btn.onclick = () => selectDepartment(d.id);
+        btn.innerHTML = `
+          <div class="dept-row">
+            <span class="dept-left"><i class="dot ${d.status}"></i> ${d.name}</span>
+            <span style="font-size:11px;color:var(--text-sub)">${d.db_count}</span>
+          </div>
+          <div class="dept-sub">${d.current_task}</div>
+        `;
+        listEl.appendChild(btn);
+
+        let badge = document.getElementById(`badge-${d.id}`);
+        if (!badge) {
+          badge = document.createElement("div");
+          badge.id = `badge-${d.id}`;
+          badge.className = "room-badge";
+          badge.onclick = () => selectDepartment(d.id);
+          labelsLayer.appendChild(badge);
+        }
+        badge.innerHTML = `<i class="dot ${d.status}"></i> <span>${d.short_name}</span> <span class="count">• ${d.db_count}</span>`;
+      });
+
+      // KPIs
+      document.getElementById("kpi-products").textContent = data.kpis.products_count;
+      document.getElementById("kpi-products-sub").textContent = `${data.kpis.showcase_count} mã trưng bày • ${data.kpis.showcase_clicks} click`;
+      document.getElementById("kpi-pending").textContent = data.kpis.pending_approval;
+      document.getElementById("kpi-videos").textContent = data.kpis.videos_rendered;
+      document.getElementById("kpi-scripts-sub").textContent = `${data.kpis.scripts_generated} kịch bản SEO hoàn tất`;
+      document.getElementById("kpi-published").textContent = `${data.kpis.published_count}/${data.kpis.total_jobs}`;
+      document.getElementById("kpi-jobs-sub").textContent = `${data.kpis.total_jobs} lượt phân phối 4 kênh`;
+
+      // Funnel
+      const maxFunnel = Math.max(1, ...data.funnel.map((f) => f.count));
+      document.getElementById("chart-funnel").innerHTML = data.funnel
+        .map((f) => `
+          <div class="funnel-row">
+            <span class="funnel-lbl">${f.label}</span>
+            <div class="funnel-track"><div class="funnel-fill" style="width:${(f.count / maxFunnel) * 100}%;background:${f.color}"></div></div>
+            <strong style="width:22px;text-align:right">${f.count}</strong>
+          </div>
+        `).join("");
+
+      // 4x7 Heatmap
+      const chNames = { youtube_shorts: "YT", shopee_video: "SP", facebook_reels: "FB", tiktok: "TT" };
+      const hmRows = Object.entries(data.heatmap_4x7).map(([ch, vals]) => {
+        const cells = vals.map((v) => {
+          const bg = v === 0 ? "var(--bg-muted)" : v === 1 ? "#60a5fa" : "#2563eb";
+          const col = v === 0 ? "var(--text-sub)" : "#fff";
+          return `<td class="hm-cell" style="background:${bg};color:${col}">${v}</td>`;
+        }).join("");
+        return `<tr><td style="font-weight:700;color:var(--text-sub);width:24px">${chNames[ch]}</td>${cells}</tr>`;
+      }).join("");
+      const dayHdr = `<tr><td></td>${data.day_labels.map((l) => `<th style="font-size:9.5px;color:var(--text-sub);font-weight:600">${l}</th>`).join("")}</tr>`;
+      document.getElementById("chart-heatmap").innerHTML = `<table class="heatmap-table">${dayHdr}${hmRows}</table>`;
+
+      // 7-day stacked bars
+      const maxAct = Math.max(1, ...data.activity_7d.map((a) => a.scout + a.strategist + a.producer + a.publisher));
+      document.getElementById("chart-bars").innerHTML = data.activity_7d.map((a) => {
+        const total = a.scout + a.strategist + a.producer + a.publisher;
+        const hPct = (v) => `${Math.round((v / maxAct) * 70)}px`;
+        return `
+          <div class="bar-col" title="${a.day}: ${total} việc">
+            <div class="bar-stack">
+              <div style="height:${hPct(a.publisher)};background:#10b981"></div>
+              <div style="height:${hPct(a.producer)};background:#0891b2"></div>
+              <div style="height:${hPct(a.strategist)};background:#7c3aed"></div>
+              <div style="height:${hPct(a.scout)};background:#ee4d2d"></div>
+            </div>
+            <span class="bar-day">${a.day.slice(0, 2)}</span>
+          </div>
+        `;
+      }).join("");
+
+      // Channel Donut SVG
+      const dColors = ["#ef4444", "#ee4d2d", "#2563eb", "#0f172a"];
+      const dTotal = Math.max(1, data.channel_distribution.reduce((s, c) => s + c.count, 0));
+      let offset = 0;
+      const segs = data.channel_distribution.map((c, idx) => {
+        const pct = (c.count / dTotal) * 100;
+        const dash = `${pct} ${100 - pct}`;
+        const el = `<circle r="15.9" cx="21" cy="21" fill="transparent" stroke="${dColors[idx]}" stroke-width="6" stroke-dasharray="${dash}" stroke-dashoffset="${-offset}"></circle>`;
+        offset += pct;
+        return el;
+      }).join("");
+      const dLabels = data.channel_distribution.map((c, idx) => `
+        <div style="display:flex;align-items:center;gap:5px">
+          <span style="width:8px;height:8px;border-radius:50%;background:${dColors[idx]};display:inline-block"></span>
+          <span>${c.channel.replace('_', ' ')}: <strong>${c.count}</strong></span>
+        </div>
+      `).join("");
+      document.getElementById("chart-donut").innerHTML = `
+        <svg width="74" height="74" viewBox="0 0 42 42">${segs}</svg>
+        <div class="donut-legend">${dLabels}</div>
+      `;
+
+      // Right Panel Logs (only refresh system logs block)
+      renderLogs(data.logs);
+      renderDrawerJobs(data.jobs);
+    }
+
+    let chatHistory = [];
+    function appendChatBubble(text, isUser) {
+      chatHistory.unshift({ text, isUser, time: new Date().toLocaleTimeString("vi-VN") });
+      if (chatHistory.length > 10) chatHistory.pop();
+      if (officeState) renderLogs(officeState.logs);
+    }
+
+    function renderLogs(logs) {
+      const feed = document.getElementById("rp-feed");
+      const chatHtml = chatHistory.map((m) => `
+        <div class="chat-msg ${m.isUser ? "user" : ""}">
+          <div style="font-size:10px;font-weight:700;color:var(--text-sub);margin-bottom:2px">${m.isUser ? "Bạn" : "Giám đốc AI"} • ${m.time}</div>
+          ${m.text.replace(/</g, "&lt;")}
+        </div>
+      `).join("");
+      const logHtml = (logs || []).slice(0, 12).map((l) => `
+        <div class="log-item">
+          <div class="log-time">${l.time} • ${l.agent}</div>
+          <div>${l.message.replace(/</g, "&lt;")}</div>
+        </div>
+      `).join("");
+      feed.innerHTML = chatHtml + logHtml;
+    }
+
+    function renderDrawerJobs(jobs) {
+      const box = document.getElementById("drawer-jobs");
+      if (!jobs || !jobs.length) {
+        box.innerHTML = "<p>Chưa có job nào. Bấm 'Chạy Pipeline' để tạo video 9:16 mới!</p>";
+        return;
+      }
+      box.innerHTML = jobs.map((j) => `
+        <div class="job-card">
+          <div>
+            ${j.video_url ? `<video controls src="${j.video_url}"></video>` : "<em>Chưa có video</em>"}
+            <div style="font-size:11px;color:var(--text-sub);margin-top:4px">${j.duration_seconds}s • ${j.template_variant}</div>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+              <strong>#${j.id} • ${j.channel} • [${j.showcase_code}]</strong>
+              <span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;background:var(--bg-muted)">${j.status}</span>
+            </div>
+            <div style="font-size:13px;font-weight:700;margin-bottom:6px">${j.product_name.replace(/</g, "&lt;")}</div>
+            <div style="font-size:11.5px;color:var(--text-sub);max-height:86px;overflow:auto;white-space:pre-wrap;margin-bottom:8px">${j.caption_text.replace(/</g, "&lt;")}</div>
+            <div style="display:flex;gap:8px;align-items:center">
+              ${j.status === "PENDING_APPROVAL" ? `
+                <button class="btn btn-primary" onclick="jobAction(${j.id}, 'approve')">Duyệt & Đăng</button>
+                <button class="btn" onclick="jobAction(${j.id}, 'reject')">Từ chối</button>
+              ` : `<span style="font-size:11.5px;color:var(--text-sub)">${j.last_error || j.external_post_url || ""}</span>`}
+            </div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    async function jobAction(jobId, action) {
+      const res = await fetch(`/api/jobs/${jobId}/${action}`, { method: "POST" });
+      const data = await res.json();
+      appendChatBubble(`Job #${jobId}: ${data.message}`, false);
+      fetchOfficeState();
+    }
+
+    function toggleDrawer(open) {
+      document.getElementById("approval-drawer").classList.toggle("open", open);
+    }
+
+    async function sendDirectorPrompt(msg) {
+      appendChatBubble(msg, true);
+      const res = await fetch("/api/office/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: msg }),
+      });
+      const data = await res.json();
+      appendChatBubble(data.reply, false);
+      if (data.action === "open_approval") toggleDrawer(true);
+      fetchOfficeState();
+    }
+
+    document.getElementById("chat-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const inp = document.getElementById("chat-input");
+      const val = inp.value.trim();
+      if (!val) return;
+      inp.value = "";
+      sendDirectorPrompt(val);
+    });
+
+    document.getElementById("btn-open-drawer").addEventListener("click", () => toggleDrawer(true));
+    document.getElementById("btn-quick-run").addEventListener("click", () => {
+      assignDepartment("orchestrator", "Chạy quy trình săn sản phẩm & dựng video 9:16 mới");
+    });
+
+    init3DOffice();
+    fetchOfficeState();
+    setInterval(fetchOfficeState, 2500);
+  </script>
+</body>
+</html>

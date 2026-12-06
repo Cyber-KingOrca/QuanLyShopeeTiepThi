@@ -28,8 +28,19 @@ class ShopeeAffiliateLinkConverter:
         self,
         origin_url: str,
         showcase_code: str,
+        direct_affiliate_url: str | None = None,
     ) -> ChannelAffiliateLinks:
-        """Generate per-channel tracked Affiliate URLs using Sub-IDs."""
+        """Generate per-channel tracked Affiliate URLs, preserving personal portal links if supplied."""
+        if direct_affiliate_url:
+            return ChannelAffiliateLinks(
+                default=direct_affiliate_url,
+                youtube_shorts=direct_affiliate_url,
+                shopee_video=direct_affiliate_url,
+                facebook_reels=direct_affiliate_url,
+                tiktok=direct_affiliate_url,
+                showcase=direct_affiliate_url,
+            )
+
         date_tag = datetime.now(timezone.utc).strftime("%Y%m%d")
         channels = {
             "default": ("general", date_tag, showcase_code),
