@@ -1,0 +1,30 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Runtime workspace outputs (keep .gitkeep)
+workspace/*
+!workspace/.gitkeep
+
+# Databases & media artifacts
+*.db
+*.db-shm
+*.db-wal
+*.mp4
+*.mp3
+*.wav
+
+# IDE / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

@@ -1,0 +1,200 @@
+"""Orchestrator Agent: Schedules Golden-Hour runs, coordinates 4 Sub-Agents, retries & reports."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+from typing import List
+
+from apscheduler.schedulers.blocking import BlockingScheduler
+from apscheduler.triggers.cron import CronTrigger
+
+from agents.base import BaseAgent
+from agents.producer import MediaProducerAgent
+from agents.publisher import AutoPublisherAgent
+from agents.scout import ProductScoutAgent
+from agents.strategist import ContentStrategistAgent
+from core.database import PipelineRun, get_session, init_db
+from core.logger import DailyReportGenerator
+from core.queue_manager import QueueManager
+from core.schemas import PipelineRunReport
+
+
+class OrchestratorAgent(BaseAgent):
+    """Master coordinator driving Scout -> Strategist -> Producer -> Publisher end-to-end."""
+
+    agent_name = "Orchestrator"
+
+    def __init__(self) -> None:
+        super().__init__()
+        init_db()
+        self.queue_manager = QueueManager()
+        self.scout = ProductScoutAgent()
+        self.strategist = ContentStrategistAgent()
+        self.producer = MediaProducerAgent()
+        self.publisher = AutoPublisherAgent(queue_manager=self.queue_manager)
+        self.reporter = DailyReportGenerator()
+
+    def run(
+        self,
+        limit: int | None = None,
+        source: str | None = None,
+        keyword: str = "gia dụng thông minh",
+        dry_run: bool = False,
+        trigger_type: str = "manual",
+    ) -> PipelineRunReport:
+        return self.run_pipeline(
+            limit=limit,
+            source=source,
+            keyword=keyword,
+            dry_run=dry_run,
+            trigger_type=trigger_type,
+        )
+
+    def run_pipeline(
+        self,
+        limit: int | None = None,
+        source: str | None = None,
+        keyword: str = "gia dụng thông minh",
+        dry_run: bool = False,
+        trigger_type: str = "manual",
+    ) -> PipelineRunReport:
+        run_id = f"run_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        started_at = datetime.now(timezone.utc)
+        batch_limit = limit or self.settings.scout_batch_size
+        errors: List[str] = []
+
+        self.logger.info(
+            "=== BẮT ĐẦU PIPELINE [%s] | trigger=%s | limit=%d | dry_run=%s ===",
+            run_id,
+            trigger_type,
+            batch_limit,
+            dry_run,
+        )
+
+        with get_session() as session:
+            session.add(
+                PipelineRun(
+                    run_id=run_id,
+                    trigger_type=trigger_type,
+                    started_at=started_at,
+                    status="RUNNING",
+                )
+            )
+
+        scout_result = self.queue_manager.execute_with_retry(
+            "Agent1_Scout",
+            lambda: self.scout.run(
+                run_id=run_id,
+                limit=batch_limit,
+                source=source,
+                keyword=keyword,
+            ),
+        )
+
+        scripts_count = 0
+        videos_count = 0
+        jobs_count = 0
+
+        for product in scout_result.selected_products:
+            try:
+                script = self.queue_manager.execute_with_retry(
+                    f"Agent2_Strategist:{product.product_id}",
+                    lambda p=product: self.strategist.run(p),
+                )
+                scripts_count += 1
+
+                media = self.queue_manager.execute_with_retry(
+                    f"Agent3_Producer:{product.product_id}",
+                    lambda p=product, s=script: self.producer.run(p, s),
+                )
+                videos_count += 1
+
+                pub_res = self.queue_manager.execute_with_retry(
+                    f"Agent4_Publisher:{product.product_id}",
+                    lambda p=product, s=script, m=media: self.publisher.run(
+                        p, s, m, dry_run=dry_run
+                    ),
+                )
+                jobs_count += len(pub_res.jobs)
+            except Exception as exc:
+                err_txt = f"Sản phẩm {product.product_id}: {exc}"
+                self.logger.error("Lỗi xử lý pipeline cho %s", err_txt)
+                errors.append(err_txt)
+
+        finished_at = datetime.now(timezone.utc)
+        final_status = (
+            "FAILED"
+            if errors and videos_count == 0
+            else ("COMPLETED_WITH_WARNINGS" if errors else "SUCCESS")
+        )
+
+        with get_session() as session:
+            db_run = (
+                session.query(PipelineRun)
+                .filter(PipelineRun.run_id == run_id)
+                .one_or_none()
+            )
+            if db_run:
+                db_run.finished_at = finished_at
+                db_run.status = final_status
+                db_run.products_scouted = len(scout_result.selected_products)
+                db_run.scripts_generated = scripts_count
+                db_run.videos_rendered = videos_count
+                db_run.jobs_queued_or_published = jobs_count
+                db_run.error_summary = "\n".join(errors) if errors else None
+
+        report_paths = self.reporter.generate(finished_at)
+        self.logger.info(
+            "=== KẾT THÚC PIPELINE [%s] | %s | SP=%d | Script=%d | Video=%d | Jobs=%d ===",
+            run_id,
+            final_status,
+            len(scout_result.selected_products),
+            scripts_count,
+            videos_count,
+            jobs_count,
+        )
+
+        return PipelineRunReport(
+            run_id=run_id,
+            trigger_type=trigger_type,
+            started_at=started_at,
+            finished_at=finished_at,
+            status=final_status,
+            products_scouted=len(scout_result.selected_products),
+            scripts_generated=scripts_count,
+            videos_rendered=videos_count,
+            jobs_created=jobs_count,
+            errors=errors,
+            daily_report_md_path=str(report_paths["md_path"]),
+            daily_report_json_path=str(report_paths["json_path"]),
+        )
+
+    def start_scheduler(self, source: str | None = None) -> None:
+        """Start APScheduler cron jobs aligned with GOLDEN_HOURS in .env."""
+        scheduler = BlockingScheduler(timezone=self.settings.timezone)
+        for slot in self.settings.golden_hours:
+            hour_str, min_str = slot.split(":", 1)
+            trigger = CronTrigger(
+                hour=int(hour_str),
+                minute=int(min_str),
+                timezone=self.settings.timezone,
+            )
+            scheduler.add_job(
+                func=self.run_pipeline,
+                trigger=trigger,
+                kwargs={"source": source, "trigger_type": f"cron_{slot}"},
+                id=f"golden_hour_{slot.replace(':', '')}",
+                replace_existing=True,
+            )
+            self.logger.info(
+                "Đã đăng ký lịch chạy khung giờ vàng: %s (%s)",
+                slot,
+                self.settings.timezone,
+            )
+
+        self.logger.info("Bộ lập lịch Orchestrator đang hoạt động. Nhấn Ctrl+C để dừng.")
+        try:
+            scheduler.start()
+        except (KeyboardInterrupt, SystemExit):
+            self.logger.info("Đã dừng bộ lập lịch Orchestrator.")
