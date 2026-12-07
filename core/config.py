@@ -78,6 +78,7 @@ class Settings:
     golden_hours: List[str] = field(default_factory=lambda: ["09:00", "12:00", "19:00", "21:00"])
     timezone: str = "Asia/Ho_Chi_Minh"
     max_posts_per_day_per_channel: int = 3
+    max_videos_per_product: int = 1
     min_delay_seconds: int = 45
     max_delay_seconds: int = 180
     max_retries: int = 3
@@ -172,6 +173,7 @@ def get_settings() -> Settings:
         ),
         timezone=os.getenv("TIMEZONE", "Asia/Ho_Chi_Minh").strip(),
         max_posts_per_day_per_channel=int(os.getenv("MAX_POSTS_PER_DAY_PER_CHANNEL", "3")),
+        max_videos_per_product=int(os.getenv("MAX_VIDEOS_PER_PRODUCT", "1")),
         min_delay_seconds=int(os.getenv("MIN_DELAY_SECONDS", "45")),
         max_delay_seconds=int(os.getenv("MAX_DELAY_SECONDS", "180")),
         max_retries=int(os.getenv("MAX_RETRIES", "3")),

@@ -40,7 +40,10 @@ class ProductScoutAgent(BaseAgent):
         if existing:
             return existing.showcase_code
 
-        existing_codes = session.scalars(select(ShowcaseCartItem.showcase_code)).all()
+        existing_codes = list(session.scalars(select(ShowcaseCartItem.showcase_code)).all())
+        for obj in session.new:
+            if isinstance(obj, ShowcaseCartItem) and obj.showcase_code:
+                existing_codes.append(obj.showcase_code)
         max_num = 0
         for code in existing_codes:
             if code.startswith("SP") and code[2:].isdigit():
@@ -143,6 +146,7 @@ class ProductScoutAgent(BaseAgent):
                         affiliate_url=links.showcase,
                     )
                     session.add(db_cart)
+                    session.flush()
                 else:
                     db_cart.display_name = item.name
                     db_cart.category = item.category

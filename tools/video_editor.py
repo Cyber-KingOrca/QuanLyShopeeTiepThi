@@ -381,7 +381,14 @@ class VideoEditor:
                     self.logger.warning("Ảnh cục bộ lỗi %s (%s)", local_p, exc)
             if src.startswith("http://") or src.startswith("https://"):
                 try:
-                    with httpx.Client(timeout=12.0, follow_redirects=True) as client:
+                    with httpx.Client(
+                        timeout=12.0,
+                        follow_redirects=True,
+                        headers={
+                            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                            "Referer": "https://shopee.vn/",
+                        },
+                    ) as client:
                         resp = client.get(src)
                         resp.raise_for_status()
                     img_file = slides_dir / f"raw_{idx}.jpg"
@@ -392,7 +399,7 @@ class VideoEditor:
                 except Exception as exc:
                     self.logger.warning("Bỏ qua ảnh %s (%s)", src, exc)
 
-        if len(saved) < 4:
+        if len(saved) == 0:
             query = self._map_openverse_query(product)
             try:
                 with httpx.Client(
@@ -477,12 +484,19 @@ class VideoEditor:
         font_small = _load_vn_font(30, bold=True)
 
         short_name = product.name if len(product.name) <= 64 else product.name[:61].rsplit(" ", 1)[0] + "..."
+        discount_txt = f"GIẢM {product.discount_percent}%" if product.discount_percent > 0 else "DEAL CHÍNH HÃNG"
+        sales_txt = f"{product.monthly_sales:,}+ ĐÃ BÁN" if product.monthly_sales > 0 else "CHÍNH HÃNG SHOPEE"
         scene_titles = [
-            f"TOP DEAL {product.category.upper()} • GIẢM {product.discount_percent}%",
+            f"TOP DEAL {product.category.upper()} • {discount_txt}",
             _clean(script.body_scenes[0].on_screen_text if len(script.body_scenes) > 0 else script.usps[0])[:42],
-            f"REVIEW THẬT {product.rating:.1f}/5 SAO • {product.monthly_sales:,}+ ĐÃ BÁN",
+            f"REVIEW THẬT {product.rating:.1f}/5 SAO • {sales_txt}",
             f"CHỐT DEAL NGAY • MÃ {product.showcase_code}",
         ]
+        price_line = (
+            f"Giá gốc {product.original_price_vnd:,}đ  ->  SALE {product.price_vnd:,}đ\nTìm mã {product.showcase_code} ở Giỏ hàng!"
+            if product.discount_percent > 0
+            else f"Giá Shopee: {product.price_vnd:,}đ\nTìm mã {product.showcase_code} ở Giỏ hàng!"
+        )
         scene_bodies = [
             short_name,
             _clean(script.usps[0]),
@@ -491,7 +505,7 @@ class VideoEditor:
                 if product.reviews
                 else _clean(script.usps[1])
             ),
-            f"Giá gốc {product.original_price_vnd:,}đ  ->  SALE {product.price_vnd:,}đ\nTìm mã {product.showcase_code} ở Giỏ hàng!",
+            price_line,
         ]
 
         slide_paths: List[Path] = []
@@ -558,9 +572,14 @@ class VideoEditor:
                     spacing=8,
                 )
             elif idx == 3:
+                price_callout = (
+                    f"CHỈ {product.price_vnd:,}đ  (GIẢM {product.discount_percent}%)"
+                    if product.discount_percent > 0
+                    else f"GIÁ CHỈ {product.price_vnd:,}đ"
+                )
                 draw.text(
                     (VIDEO_W // 2, card_top + 54),
-                    f"CHỈ {product.price_vnd:,}đ  (GIẢM {product.discount_percent}%)",
+                    price_callout,
                     font=font_price,
                     fill=(253, 224, 71, 255),
                     anchor="mm",
@@ -592,9 +611,14 @@ class VideoEditor:
                 outline=(255, 255, 255, 80),
                 width=2,
             )
+            ticker_text = (
+                f"{product.price_vnd:,}đ  •  -{product.discount_percent}%  •  {product.rating:.1f}/5 SAO"
+                if product.discount_percent > 0
+                else f"{product.price_vnd:,}đ  •  CHÍNH HÃNG  •  {product.rating:.1f}/5 SAO"
+            )
             draw.text(
                 (VIDEO_W // 2, 1750),
-                f"{product.price_vnd:,}đ  •  -{product.discount_percent}%  •  {product.rating:.1f}/5 SAO",
+                ticker_text,
                 font=font_small,
                 fill=(255, 255, 255, 255),
                 anchor="mm",

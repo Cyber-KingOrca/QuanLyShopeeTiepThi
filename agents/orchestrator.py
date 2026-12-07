@@ -9,12 +9,14 @@ from typing import List
 from apscheduler.schedulers.blocking import BlockingScheduler
 from apscheduler.triggers.cron import CronTrigger
 
+from sqlalchemy import func, select
+
 from agents.base import BaseAgent
 from agents.producer import MediaProducerAgent
 from agents.publisher import AutoPublisherAgent
 from agents.scout import ProductScoutAgent
 from agents.strategist import ContentStrategistAgent
-from core.database import PipelineRun, get_session, init_db
+from core.database import MediaAsset, PipelineRun, get_session, init_db
 from core.logger import DailyReportGenerator
 from core.queue_manager import QueueManager
 from core.schemas import PipelineRunReport
@@ -98,6 +100,24 @@ class OrchestratorAgent(BaseAgent):
 
         for product in scout_result.selected_products:
             try:
+                with get_session() as session:
+                    existing_videos = int(
+                        session.scalar(
+                            select(func.count(MediaAsset.id)).where(
+                                MediaAsset.product_id == product.product_id
+                            )
+                        )
+                        or 0
+                    )
+                if existing_videos >= self.settings.max_videos_per_product:
+                    self.logger.info(
+                        "Sản phẩm [%s] đã đủ %d/%d video chất lượng -> bỏ qua để tránh trùng lặp.",
+                        product.showcase_code,
+                        existing_videos,
+                        self.settings.max_videos_per_product,
+                    )
+                    continue
+
                 script = self.queue_manager.execute_with_retry(
                     f"Agent2_Strategist:{product.product_id}",
                     lambda p=product: self.strategist.run(p),

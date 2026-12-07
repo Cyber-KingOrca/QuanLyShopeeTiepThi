@@ -191,9 +191,29 @@ YÊU CẦU KỊCH BẢN (thời lượng đọc 20-35 giây, khoảng 75-105 t�
             "Tốn thời gian tìm hàng chính hãng giá tốt giữa hàng trăm shop khác nhau.",
         ]
 
-        hook_text = (
-            f"Đừng vội mua {product.category.lower()} ngoài tiệm nếu bạn chưa biết "
+        hook_deal = (
             f"món đang giảm {product.discount_percent}% này!"
+            if product.discount_percent > 0
+            else f"món giá chỉ {product.price_vnd:,} đồng đang rất hot này!"
+        )
+        hook_text = (
+            f"Đừng vội mua {product.category.lower()} ngoài tiệm nếu bạn chưa biết {hook_deal}"
+        )
+
+        sales_label = (
+            f"{product.monthly_sales:,}+ ĐÃ BÁN"
+            if product.monthly_sales > 0
+            else f"ĐÁNH GIÁ {product.rating:.1f}/5 SAO"
+        )
+        sales_spoken = (
+            f"Hơn {product.monthly_sales:,} lượt bán đạt {product.rating:.1f} sao, "
+            if product.monthly_sales > 0
+            else f"Sản phẩm đạt {product.rating:.1f} sao trên Shopee, "
+        )
+        price_badge = (
+            f"CHỈ {product.price_vnd:,}Đ (GIẢM {product.discount_percent}%)"
+            if product.discount_percent > 0
+            else f"GIÁ CHỈ {product.price_vnd:,}Đ"
         )
 
         scenes: List[SceneSegment] = [
@@ -213,17 +233,16 @@ YÊU CẦU KỊCH BẢN (thời lượng đọc 20-35 giây, khoảng 75-105 t�
                 narration=(
                     f"Thứ hai là {usp_2.lower()}. Khách mua thật khen: {review_snippet}"
                 ),
-                on_screen_text=f"REVIEW THẬT {product.rating:.1f}★ • {product.monthly_sales:,}+ ĐÃ BÁN",
+                on_screen_text=f"REVIEW THẬT {product.rating:.1f}/5 • {sales_label}",
             ),
             SceneSegment(
                 scene_index=3,
                 label="Ưu đãi & Giá hời",
                 duration_hint_sec=5.0,
                 narration=(
-                    f"Hơn {product.monthly_sales:,} lượt bán đạt {product.rating:.1f} sao, "
-                    f"giá sale hôm nay chỉ {product.price_vnd:,} đồng."
+                    f"{sales_spoken}giá hôm nay chỉ {product.price_vnd:,} đồng."
                 ),
-                on_screen_text=f"CHỈ {product.price_vnd:,}Đ (GIẢM {product.discount_percent}%)",
+                on_screen_text=price_badge,
             ),
         ]
 
@@ -246,7 +265,11 @@ YÊU CẦU KỊCH BẢN (thời lượng đọc 20-35 giây, khoảng 75-105 t�
             f"#Ma{product.showcase_code}",
         ]
 
-        title = f"[{product.showcase_code}] {short_name} giảm {product.discount_percent}% có đáng mua?"
+        title = (
+            f"[{product.showcase_code}] {short_name} giảm {product.discount_percent}% có đáng mua?"
+            if product.discount_percent > 0
+            else f"[{product.showcase_code}] {short_name} giá {product.price_vnd:,}đ có đáng mua?"
+        )
         if len(title) > 95:
             title = title[:92] + "..."
 

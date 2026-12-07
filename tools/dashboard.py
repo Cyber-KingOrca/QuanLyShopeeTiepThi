@@ -243,8 +243,17 @@ class OfficeRuntimeManager:
 
             chosen_source = source
             portal_file = settings.workspace_dir / "live_portal_offers.json"
-            if source == "auto":
-                chosen_source = "portal_json" if portal_file.exists() else "sample"
+            if source in {"auto", "portal_json"}:
+                if not portal_file.exists():
+                    msg = (
+                        "Chưa có dữ liệu sản phẩm Shopee thật (workspace/live_portal_offers.json). "
+                        "Hãy dùng '+ Nhập SP Shopee thật' hoặc chạy python main.py login-shopee để lấy từ affiliate.shopee.vn."
+                    )
+                    self._set_dept("orchestrator", "idle", 100, msg)
+                    with self._lock:
+                        self._append_log("Cảnh báo", msg)
+                    return
+                chosen_source = "portal_json"
 
             # Phase 1: Director assigns & plans
             self._set_dept("orchestrator", "working", 35, f"Điều phối: {prompt[:48]}")
@@ -283,6 +292,23 @@ class OfficeRuntimeManager:
             publisher = AutoPublisherAgent()
 
             for prod in scout_res.selected_products:
+                with get_session() as session:
+                    existing_videos = int(
+                        session.scalar(
+                            select(func.count(MediaAsset.id)).where(
+                                MediaAsset.product_id == prod.product_id
+                            )
+                        )
+                        or 0
+                    )
+                if existing_videos >= settings.max_videos_per_product:
+                    with self._lock:
+                        self._append_log(
+                            "Giám đốc",
+                            f"Sản phẩm [{prod.showcase_code}] đã đủ {existing_videos}/{settings.max_videos_per_product} video -> không tạo trùng lặp.",
+                        )
+                    continue
+
                 # Phase 3: Strategist
                 self._set_dept("scout", "idle", 100, "Đã bàn giao dữ liệu sản phẩm")
                 self._set_dept(

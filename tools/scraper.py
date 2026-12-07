@@ -245,10 +245,11 @@ class ShopeeProductCollector:
                 or hashlib.md5(name.encode("utf-8")).hexdigest()[:12]
             )
             price_vnd = max(1000, int(row.get("price_vnd") or 199000))
-            orig_price = int(row.get("original_price_vnd") or int(price_vnd * 1.25))
+            orig_raw = int(row.get("original_price_vnd") or 0)
+            orig_price = orig_raw if orig_raw > price_vnd else price_vnd
             comm = float(row.get("commission_rate") or 10.0)
             rating = float(row.get("rating") or 4.9)
-            sales = int(row.get("monthly_sales") or 1000)
+            sales = int(row["monthly_sales"]) if row.get("monthly_sales") is not None else 0
             source_url = str(row.get("source_url") or "https://affiliate.shopee.vn/offer/product_offer")
             direct_aff = str(row.get("direct_affiliate_url") or "").strip() or None
             imgs = [str(u) for u in row.get("image_urls", []) if u]
