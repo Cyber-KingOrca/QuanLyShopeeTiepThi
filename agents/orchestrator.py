@@ -1,4 +1,4 @@
-"""Orchestrator Agent: Schedules Golden-Hour runs, coordinates 4 Sub-Agents, retries & reports."""
+"""Orchestrator Agent: Drives full 5-Step SOP (Trend -> Scrape -> Audit -> Sub-ID Link -> Google Flow 15s -> Publish)."""
 
 from __future__ import annotations
 
@@ -8,14 +8,18 @@ from typing import List
 
 from apscheduler.schedulers.blocking import BlockingScheduler
 from apscheduler.triggers.cron import CronTrigger
-
 from sqlalchemy import func, select
 
+from agents.auditor import CommissionQualityAuditorAgent
 from agents.base import BaseAgent
+from agents.link_generator import AffiliateLinkAssetGeneratorAgent
 from agents.producer import MediaProducerAgent
 from agents.publisher import AutoPublisherAgent
 from agents.scout import ProductScoutAgent
+from agents.shopee_scraper_agent import ShopeeDataScraperAgent
 from agents.strategist import ContentStrategistAgent
+from agents.trend_scout import TrendMarketScoutAgent
+from core.anti_ban import AntiBanGuard, AntiBanPauseError
 from core.database import MediaAsset, PipelineRun, get_session, init_db
 from core.logger import DailyReportGenerator
 from core.queue_manager import QueueManager
@@ -23,15 +27,20 @@ from core.schemas import PipelineRunReport
 
 
 class OrchestratorAgent(BaseAgent):
-    """Master coordinator driving Scout -> Strategist -> Producer -> Publisher end-to-end."""
+    """Master coordinator enforcing SOP 5-step acquisition, Anti-Ban 30m guard, and 15s Flow production."""
 
     agent_name = "Orchestrator"
 
     def __init__(self) -> None:
         super().__init__()
         init_db()
+        self.anti_ban = AntiBanGuard()
         self.queue_manager = QueueManager()
-        self.scout = ProductScoutAgent()
+        self.trend_scout = TrendMarketScoutAgent(anti_ban=self.anti_ban)
+        self.scraper_agent = ShopeeDataScraperAgent(anti_ban=self.anti_ban)
+        self.auditor_agent = CommissionQualityAuditorAgent()
+        self.link_generator = AffiliateLinkAssetGeneratorAgent(anti_ban=self.anti_ban)
+        self.legacy_scout = ProductScoutAgent()
         self.strategist = ContentStrategistAgent()
         self.producer = MediaProducerAgent()
         self.publisher = AutoPublisherAgent(queue_manager=self.queue_manager)
@@ -61,15 +70,23 @@ class OrchestratorAgent(BaseAgent):
         dry_run: bool = False,
         trigger_type: str = "manual",
     ) -> PipelineRunReport:
+        paused, rem, reason = self.anti_ban.is_paused()
+        if paused:
+            raise AntiBanPauseError(
+                f"Đang trong thời gian tạm dừng Anti-Ban ({rem}s còn lại): {reason}"
+            )
+
         run_id = f"run_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
         started_at = datetime.now(timezone.utc)
         batch_limit = limit or self.settings.scout_batch_size
+        chosen_source = (source or "portal_json").lower()
         errors: List[str] = []
 
         self.logger.info(
-            "=== BẮT ĐẦU PIPELINE [%s] | trigger=%s | limit=%d | dry_run=%s ===",
+            "=== BẮT ĐẦU PIPELINE [%s] | trigger=%s | source=%s | limit=%d | dry_run=%s ===",
             run_id,
             trigger_type,
+            chosen_source,
             batch_limit,
             dry_run,
         )
@@ -84,15 +101,41 @@ class OrchestratorAgent(BaseAgent):
                 )
             )
 
-        scout_result = self.queue_manager.execute_with_retry(
-            "Agent1_Scout",
-            lambda: self.scout.run(
+        if chosen_source in {"portal_json", "affiliate_portal"}:
+            # Full 4-Agent SOP Acquisition Pipeline
+            trend_out = self.queue_manager.execute_with_retry(
+                "SOP_Agent1_TrendScout",
+                lambda: self.trend_scout.run(limit=6),
+            )
+            raw_offers = self.queue_manager.execute_with_retry(
+                "SOP_Agent2_Scraper",
+                lambda: self.scraper_agent.run(
+                    keywords=trend_out.keywords,
+                    source=chosen_source,
+                    limit_per_keyword=max(2, batch_limit),
+                ),
+            )
+            audit_report = self.auditor_agent.run(raw_offers)
+            if not audit_report.passed_items:
+                self.logger.warning(
+                    "Không có sản phẩm nào đạt chuẩn Auditor (%d sản phẩm bị loại).",
+                    len(audit_report.rejected_items),
+                )
+            scout_result = self.link_generator.run(
                 run_id=run_id,
+                audited_items=audit_report.passed_items,
                 limit=batch_limit,
-                source=source,
-                keyword=keyword,
-            ),
-        )
+            )
+        else:
+            scout_result = self.queue_manager.execute_with_retry(
+                "Agent1_Scout",
+                lambda: self.legacy_scout.run(
+                    run_id=run_id,
+                    limit=batch_limit,
+                    source=chosen_source,
+                    keyword=keyword,
+                ),
+            )
 
         scripts_count = 0
         videos_count = 0

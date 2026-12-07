@@ -83,6 +83,21 @@ class Settings:
     max_delay_seconds: int = 180
     max_retries: int = 3
 
+    # SOP 5-Step Auditor, Anti-Ban & Google Flow AI 15s Settings
+    video_engine: str = "google_flow_hybrid"
+    target_video_duration_sec: int = 15
+    anti_ban_min_delay: float = 3.0
+    anti_ban_max_delay: float = 8.0
+    anti_ban_cooldown_minutes: int = 30
+    auditor_min_sales: int = 100
+    auditor_min_rating: float = 4.7
+    auditor_min_comm_low_price: float = 5.0
+    auditor_min_comm_high_price: float = 3.0
+    shopee_service_fee_rate: float = 0.0098
+    pit_tax_rate: float = 0.10
+    pit_threshold_vnd: int = 250000
+    content_agent_id: str = "agent_google_flow_v1"
+
     # Platform Credentials / Browser Profiles
     youtube_client_secrets_file: Path = field(
         default_factory=lambda: PROJECT_ROOT / "workspace" / "cookies" / "youtube_client_secret.json"
@@ -177,6 +192,19 @@ def get_settings() -> Settings:
         min_delay_seconds=int(os.getenv("MIN_DELAY_SECONDS", "45")),
         max_delay_seconds=int(os.getenv("MAX_DELAY_SECONDS", "180")),
         max_retries=int(os.getenv("MAX_RETRIES", "3")),
+        video_engine=os.getenv("VIDEO_ENGINE", "google_flow_hybrid").strip().lower(),
+        target_video_duration_sec=int(os.getenv("TARGET_VIDEO_DURATION_SEC", "15")),
+        anti_ban_min_delay=float(os.getenv("ANTI_BAN_MIN_DELAY", "3.0")),
+        anti_ban_max_delay=float(os.getenv("ANTI_BAN_MAX_DELAY", "8.0")),
+        anti_ban_cooldown_minutes=int(os.getenv("ANTI_BAN_COOLDOWN_MINUTES", "30")),
+        auditor_min_sales=int(os.getenv("AUDITOR_MIN_SALES", "100")),
+        auditor_min_rating=float(os.getenv("AUDITOR_MIN_RATING", "4.7")),
+        auditor_min_comm_low_price=float(os.getenv("AUDITOR_MIN_COMM_LOW_PRICE", "5.0")),
+        auditor_min_comm_high_price=float(os.getenv("AUDITOR_MIN_COMM_HIGH_PRICE", "3.0")),
+        shopee_service_fee_rate=float(os.getenv("SHOPEE_SERVICE_FEE_RATE", "0.0098")),
+        pit_tax_rate=float(os.getenv("PIT_TAX_RATE", "0.10")),
+        pit_threshold_vnd=int(os.getenv("PIT_THRESHOLD_VND", "250000")),
+        content_agent_id=os.getenv("CONTENT_AGENT_ID", "agent_google_flow_v1").strip(),
         youtube_client_secrets_file=_resolve_path(
             os.getenv("YOUTUBE_CLIENT_SECRETS_FILE"),
             "workspace/cookies/youtube_client_secret.json",

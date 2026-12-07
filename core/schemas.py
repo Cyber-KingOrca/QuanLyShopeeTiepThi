@@ -139,3 +139,77 @@ class PipelineRunReport(BaseModel):
     errors: List[str] = Field(default_factory=list)
     daily_report_md_path: str = ""
     daily_report_json_path: str = ""
+
+
+class TrendingKeywordItem(BaseModel):
+    keyword: str
+    category: str
+    source: str  # shopee_top_search | seller_keyword | google_trends_vn | tiktok_cc
+    trend_score: float = 100.0
+
+
+class TrendScoutOutput(BaseModel):
+    run_date: str
+    keywords: List[str]
+    items: List[TrendingKeywordItem]
+    output_json_path: str = ""
+
+
+class RawShopeeOffer(BaseModel):
+    product_id: str
+    shop_id: str = ""
+    name: str
+    category: str = "Shopee Offer"
+    price_vnd: int = Field(gt=0)
+    original_price_vnd: int = 0
+    monthly_sales: int = Field(ge=0)
+    rating: float = Field(ge=0.0, le=5.0)
+    commission_rate: float = Field(ge=0.0)
+    shop_type: str = "normal"  # mall | preferred_plus | preferred | normal
+    shop_on_vacation: bool = False
+    product_url: str
+    media_urls: List[str] = Field(default_factory=list)
+    direct_affiliate_url: Optional[str] = None
+    specs: Dict[str, str] = Field(default_factory=dict)
+    reviews: List[ReviewSample] = Field(default_factory=list)
+
+
+class AuditDecision(BaseModel):
+    product_id: str
+    name: str
+    passed: bool
+    rejection_reasons: List[str] = Field(default_factory=list)
+    shop_multiplier: float = 1.0
+    affiliate_score: float = 0.0
+    gross_commission_vnd: int = 0
+    net_commission_after_fee_vnd: int = 0
+    net_commission_after_pit_vnd: int = 0
+    offer: RawShopeeOffer
+
+
+class AuditReportOutput(BaseModel):
+    total_scanned: int
+    passed_items: List[AuditDecision]
+    rejected_items: List[AuditDecision]
+    report_path: str = ""
+
+
+class GoogleFlowShot(BaseModel):
+    shot_index: int
+    time_range: str
+    visual_prompt_en: str
+    camera_motion: str
+    reference_image_path: str = ""
+    vn_overlay_text: str = ""
+
+
+class GoogleFlowPack(BaseModel):
+    product_id: str
+    showcase_code: str
+    target_duration_sec: int = 15
+    aspect_ratio: str = "9:16"
+    shots: List[GoogleFlowShot]
+    voiceover_15s_vn: str
+    flow_url: str = "https://labs.google/fx/tools/flow"
+    pack_json_path: str = ""
+    pack_md_path: str = ""

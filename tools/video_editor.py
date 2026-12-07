@@ -184,11 +184,11 @@ class VideoEditor:
             preset.name,
         )
 
-        # 1. Probe voiceover duration & ensure total duration stays in 15s - 45s window
+        # 1. Probe voiceover duration & ensure total duration stays in 14s - 45s window (15s target for Google Flow)
         voice_clip = AudioFileClip(str(audio_path))
         raw_dur = float(voice_clip.duration)
         voice_clip.close()
-        target_dur = max(15.2, min(44.5, raw_dur + 0.8))
+        target_dur = max(14.5, min(44.5, raw_dur + 0.6))
 
         # 2. Load local/remote product photos (auto-fetching Openverse photos if < 4), then compose 4 full-bleed 9:16 scenes
         downloaded_imgs = self._load_product_images(product, slides_dir)
@@ -348,6 +348,142 @@ class VideoEditor:
             "thumbnail_path": str(thumb_out),
             "duration_seconds": round(target_dur, 2),
             "template_variant": preset.name,
+            "content_hash": content_hash,
+        }
+
+    def assemble_flow_clip_video(
+        self,
+        product: ProductScoutPayload,
+        script: ContentScriptResult,
+        flow_clip_path: Path,
+        audio_path: Path,
+        cues: List[CaptionCue],
+        output_dir: Path,
+        variant_seed: int = 0,
+    ) -> Dict[str, str | float]:
+        """Stitch a Google Flow AI MP4 clip with Vietnamese voiceover, synced captions & BGM into 9:16 MP4."""
+        output_dir.mkdir(parents=True, exist_ok=True)
+        overlays_dir = output_dir / "overlays"
+        overlays_dir.mkdir(parents=True, exist_ok=True)
+
+        preset = self.select_template_variant(product.product_id, variant_seed)
+        voice_clip = AudioFileClip(str(audio_path))
+        raw_dur = float(voice_clip.duration)
+        voice_clip.close()
+        target_dur = max(14.5, min(44.5, raw_dur + 0.6))
+
+        badge_png = overlays_dir / "badge.png"
+        badge_pos = self._render_persistent_badge(product, preset, badge_png)
+        hook_png = overlays_dir / "hook_banner.png"
+        hook_pos = self._render_hook_banner(script.hook_text, preset, hook_png)
+        hook_dur = min(3.5, target_dur * 0.25)
+
+        caption_entries: List[Tuple[Path, Tuple[int, int], float, float]] = []
+        for cue in cues:
+            cue_start = max(0.0, min(target_dur - 0.3, cue.start_sec))
+            cue_end = min(target_dur, max(cue_start + 0.3, cue.end_sec))
+            if (cue_end - cue_start) <= 0.1 or not cue.text.strip():
+                continue
+            cap_png = overlays_dir / f"caption_{cue.index:03d}.png"
+            cap_pos = self._render_caption_pill(cue.text, preset, cap_png)
+            caption_entries.append((cap_png, cap_pos, cue_start, cue_end))
+
+        bgm_path = _generate_royalty_free_bgm(output_dir / "bgm_ambient.wav", target_dur)
+
+        video_out = output_dir / "output_9x16.mp4"
+        thumb_out = output_dir / "thumbnail.jpg"
+
+        cmd: List[str] = [_FFMPEG_EXE, "-y", "-stream_loop", "-1", "-i", str(flow_clip_path)]
+        badge_idx = 1
+        cmd.extend(["-i", str(badge_png)])
+        hook_idx = 2
+        cmd.extend(["-i", str(hook_png)])
+
+        cap_start_idx = 3
+        for cap_png, _p, _s, _e in caption_entries:
+            cmd.extend(["-i", str(cap_png)])
+
+        voice_idx = cap_start_idx + len(caption_entries)
+        cmd.extend(["-i", str(audio_path)])
+        bgm_idx = voice_idx + 1
+        cmd.extend(["-i", str(bgm_path)])
+
+        filter_lines = [
+            f"[0:v]scale={VIDEO_W}:{VIDEO_H}:force_original_aspect_ratio=increase,crop={VIDEO_W}:{VIDEO_H},fps={FPS},setsar=1,format=rgba[base];",
+            f"[base][{badge_idx}:v]overlay={badge_pos[0]}:{badge_pos[1]}[v_b];",
+            f"[v_b][{hook_idx}:v]overlay={hook_pos[0]}:{hook_pos[1]}:enable='between(t,0,{hook_dur:.3f})'[v_h];",
+        ]
+        prev_label = "v_h"
+        for k, (_cap_png, cap_pos, c_start, c_end) in enumerate(caption_entries):
+            in_idx = cap_start_idx + k
+            next_label = f"v_c{k}"
+            filter_lines.append(
+                f"[{prev_label}][{in_idx}:v]overlay={cap_pos[0]}:{cap_pos[1]}:enable='between(t,{c_start:.3f},{c_end:.3f})'[{next_label}];"
+            )
+            prev_label = next_label
+
+        filter_lines.append(f"[{prev_label}]format=yuv420p[vout];")
+        filter_lines.append(
+            f"[{voice_idx}:a]adelay=150:all=1,volume=1.0[va];"
+            f"[{bgm_idx}:a]volume=0.12[ba];"
+            f"[va][ba]amix=inputs=2:duration=longest:dropout_transition=2[aout]"
+        )
+
+        filter_script_text = "\n".join(filter_lines)
+        (output_dir / "ffmpeg_flow_filter.txt").write_text(filter_script_text, encoding="utf-8")
+
+        cmd.extend(
+            [
+                "-filter_complex",
+                filter_script_text,
+                "-map",
+                "[vout]",
+                "-map",
+                "[aout]",
+                "-t",
+                f"{target_dur:.3f}",
+                "-r",
+                str(FPS),
+                "-c:v",
+                "libx264",
+                "-profile:v",
+                "main",
+                "-level",
+                "4.0",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "20",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "160k",
+                "-movflags",
+                "+faststart",
+                str(video_out),
+            ]
+        )
+
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if proc.returncode != 0:
+            raise RuntimeError(f"FFmpeg Flow assembly thất bại: {(proc.stderr or '')[-1000:]}")
+
+        # Extract sharp thumbnail from assembled Google Flow video
+        subprocess.run(
+            [_FFMPEG_EXE, "-y", "-ss", "1.0", "-i", str(video_out), "-frames:v", "1", str(thumb_out)],
+            capture_output=True,
+            check=False,
+        )
+
+        content_hash = hashlib.sha256(video_out.read_bytes()).hexdigest()[:16]
+        self.logger.info("Đã ghép xong Google Flow AI clip -> %s (%.2fs)", video_out.name, target_dur)
+        return {
+            "video_path": str(video_out),
+            "thumbnail_path": str(thumb_out),
+            "duration_seconds": round(target_dur, 2),
+            "template_variant": f"google_flow_{preset.name}",
             "content_hash": content_hash,
         }
 
@@ -513,11 +649,35 @@ class VideoEditor:
             if downloaded_imgs:
                 photo_path = downloaded_imgs[idx % len(downloaded_imgs)]
                 with Image.open(photo_path) as raw_im:
+                    src_rgb = raw_im.convert("RGB")
+                    # Soft ambient blurred background + crisp uncropped sharpened HD product centerpiece
                     canvas = ImageOps.fit(
-                        raw_im.convert("RGB"),
+                        src_rgb,
                         (VIDEO_W, VIDEO_H),
                         method=Image.Resampling.LANCZOS,
+                    ).filter(ImageFilter.GaussianBlur(radius=28))
+                    canvas = ImageEnhance.Brightness(canvas).enhance(0.55)
+
+                    sharp_prod = ImageOps.contain(
+                        src_rgb,
+                        (940, 720),
+                        method=Image.Resampling.LANCZOS,
                     )
+                    sharp_prod = ImageEnhance.Sharpness(sharp_prod).enhance(1.25)
+                    px = (VIDEO_W - sharp_prod.width) // 2
+                    py = 385 + (720 - sharp_prod.height) // 2
+
+                    frame_layer = Image.new("RGBA", (VIDEO_W, VIDEO_H), (0, 0, 0, 0))
+                    fdraw = ImageDraw.Draw(frame_layer)
+                    fdraw.rounded_rectangle(
+                        (px - 10, py - 10, px + sharp_prod.width + 10, py + sharp_prod.height + 10),
+                        radius=28,
+                        fill=(255, 255, 255, 240),
+                        outline=(*preset.accent_rgb, 240),
+                        width=4,
+                    )
+                    canvas = Image.alpha_composite(canvas.convert("RGBA"), frame_layer).convert("RGB")
+                    canvas.paste(sharp_prod, (px, py))
             else:
                 canvas = _create_gradient_canvas(
                     VIDEO_W, VIDEO_H, preset.bg_top_rgb, preset.bg_bottom_rgb

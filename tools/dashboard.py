@@ -12,14 +12,16 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Deque, Dict, List
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import desc, func, select
 
+from core.anti_ban import AntiBanGuard, AntiBanPauseError
 from core.config import get_settings
 from core.database import (
+    AuditLog,
     ContentScript,
     MediaAsset,
     PipelineRun,
@@ -75,105 +77,105 @@ class OfficeRuntimeManager:
                 "name": "Giám đốc điều phối",
                 "short_name": "Giám đốc",
                 "room": "Phòng Giám đốc",
-                "floor": "TẦNG 1 • PHÒNG MARKETING",
+                "floor": "TẦNG 1 • ĐIỀU HÀNH SOP",
                 "zone": "marketing",
                 "role_desc": (
-                    "Giám đốc AI xem tình hình toàn hệ thống, điều phối 4 phòng ban, "
-                    "xử lý retry khi có lỗi và tổng hợp báo cáo ngày."
+                    "Điều phối quy trình SOP 5 bước, giám sát Anti-Ban (delay 3–8s, pause 30p khi gặp Captcha/429) "
+                    "và tổng hợp báo cáo ngày."
                 ),
-                "command_hint": "python main.py run-once --limit 1 --source sample",
+                "command_hint": "python main.py run-once --limit 2 --source portal_json",
                 "status": "idle",
                 "progress": 100,
-                "current_task": "Sẵn sàng nhận lệnh điều phối",
+                "current_task": "Sẵn sàng điều phối SOP 5 bước",
                 "tasks_done": 0,
             },
-            "scout": {
-                "id": "scout",
-                "name": "Săn sản phẩm & Giỏ hàng",
-                "short_name": "Săn SP",
-                "room": "Phòng Nghiên cứu",
-                "floor": "TẦNG 1 • PHÒNG MARKETING",
+            "trend_scout": {
+                "id": "trend_scout",
+                "name": "1. Trinh sát Xu hướng",
+                "short_name": "Trend Scout",
+                "room": "Phòng Trinh sát",
+                "floor": "TẦNG 1 • SOP BƯỚC 1",
                 "zone": "marketing",
                 "role_desc": (
-                    "Săn sản phẩm hoa hồng cao từ Shopee / Cổng Affiliate cá nhân, "
-                    "gắn Sub-ID theo kênh và cập nhật Giỏ hàng trưng bày."
+                    "Quét từ khóa nóng từ Google Trends VN RSS, Shopee Top Search & Seller Keywords "
+                    "trước khi cho phép thu thập sản phẩm."
                 ),
-                "command_hint": "agent1.run(limit=2, source='sample')",
+                "command_hint": "TrendMarketScoutAgent().run(limit=6)",
                 "status": "idle",
                 "progress": 100,
-                "current_task": "Đang theo dõi deal hoa hồng cao",
+                "current_task": "Theo dõi từ khóa tăng trưởng nóng",
                 "tasks_done": 0,
             },
-            "strategist": {
-                "id": "strategist",
-                "name": "Biên kịch & SEO AI",
-                "short_name": "Biên kịch",
-                "room": "Phòng Nội dung",
-                "floor": "TẦNG 1 • PHÒNG MARKETING",
+            "scraper": {
+                "id": "scraper",
+                "name": "2. Thu thập Shopee Portal",
+                "short_name": "Scraper",
+                "room": "Phòng Dữ liệu Sàn",
+                "floor": "TẦNG 1 • SOP BƯỚC 2",
                 "zone": "marketing",
                 "role_desc": (
-                    "Phân tích review thực tế, rút trích 3 điểm ăn tiền (USP), "
-                    "viết kịch bản Hook-Body-CTA 15–45s và bình luận ghim."
+                    "Truy cập cổng affiliate.shopee.vn bằng 1 Profile cố định (Session Isolation), "
+                    "ưu tiên Mall/Yêu Thích+ và lấy ảnh HD gốc."
                 ),
-                "command_hint": "agent2.run(product_payload)",
+                "command_hint": "ShopeeDataScraperAgent().run(keywords, source='portal_json')",
                 "status": "idle",
                 "progress": 100,
-                "current_task": "Chờ sản phẩm mới để phân tích USP",
+                "current_task": "Bảo vệ phiên đăng nhập cố định",
                 "tasks_done": 0,
             },
-            "producer": {
-                "id": "producer",
-                "name": "Xưởng Video 9:16",
-                "short_name": "Xưởng Video",
-                "room": "Xưởng Edit & TTS",
-                "floor": "TẦNG 1 • XƯỞNG SẢN XUẤT",
+            "auditor": {
+                "id": "auditor",
+                "name": "3. Kiểm toán Hoa hồng",
+                "short_name": "Auditor",
+                "room": "Phòng Kiểm toán",
+                "floor": "TẦNG 1 • SOP BƯỚC 3",
                 "zone": "studio",
                 "role_desc": (
-                    "Xoay vòng hiệu ứng chống trùng lặp, tạo giọng đọc tiếng Việt Edge-TTS, "
-                    "chèn phụ đề động và xuất MP4 dọc 1080x1920."
+                    "Chạy bộ lọc cứng (bán >=100, sao >=4.7, HH >=5%/3%), tính điểm Score "
+                    "và hoa hồng ròng sau trừ 0.98% phí + 10% thuế TNCN."
                 ),
-                "command_hint": "agent3.run(product, script)",
+                "command_hint": "CommissionQualityAuditorAgent().run(offers)",
                 "status": "idle",
                 "progress": 100,
-                "current_task": "FFmpeg & Edge-TTS ở trạng thái sẵn sàng",
+                "current_task": "Sẵn sàng kiểm toán biên lợi nhuận",
                 "tasks_done": 0,
             },
-            "publisher": {
-                "id": "publisher",
-                "name": "Phát hành đa kênh",
-                "short_name": "Phát hành",
-                "room": "Phòng Phát hành",
-                "floor": "TẦNG 1 • KHU PHÁT HÀNH",
+            "link_gen": {
+                "id": "link_gen",
+                "name": "4. Link Sub-ID & CSV",
+                "short_name": "Link & CSV",
+                "room": "Phòng Tài nguyên",
+                "floor": "TẦNG 1 • SOP BƯỚC 4",
                 "zone": "publishing",
                 "role_desc": (
-                    "Phân phối lên YouTube Shorts, Shopee Video, Facebook Reels, TikTok "
-                    "hoặc đẩy vào hàng đợi duyệt nhanh chống khóa kênh."
+                    "Gắn Sub_id1 (kênh), Sub_id2 (ngày_trend), Sub_id3 (Agent ID), "
+                    "tải ảnh gốc HD và xuất CSV/JSON + Giỏ hàng Bio-Link."
                 ),
-                "command_hint": "agent4.run(product, script, media)",
+                "command_hint": "AffiliateLinkAssetGeneratorAgent().run(audited_items)",
+                "status": "idle",
+                "progress": 100,
+                "current_task": "Quản lý Sub-ID & Giỏ hàng trưng bày",
+                "tasks_done": 0,
+            },
+            "studio_flow": {
+                "id": "studio_flow",
+                "name": "Xưởng Video Google Flow 15s",
+                "short_name": "Flow 15s",
+                "room": "Xưởng Video 15s",
+                "floor": "TẦNG 1 • NỘI DUNG & PHÁT HÀNH",
+                "zone": "studio",
+                "role_desc": (
+                    "Sinh bộ 3 prompt Google Flow AI (15s), ghép giọng Edge-TTS tiếng Việt, "
+                    "phụ đề động 1080x1920 và đẩy hàng đợi duyệt."
+                ),
+                "command_hint": "MediaProducerAgent().run(product, script)",
                 "status": "review",
                 "progress": 100,
-                "current_task": "Có bài mới chờ kiểm duyệt trước khi đăng",
-                "tasks_done": 0,
-            },
-            "portal_check": {
-                "id": "portal_check",
-                "name": "Kiểm tra Shopee & Nghỉ",
-                "short_name": "Shopee Bot",
-                "room": "Phòng nghỉ & Kiểm tra",
-                "floor": "TẦNG 1 • KHU HỖ TRỢ",
-                "zone": "publishing",
-                "role_desc": (
-                    "Theo dõi kết nối cổng affiliate.shopee.vn, kiểm tra hạn mức bài đăng "
-                    "an toàn trong ngày và nghỉ ngơi khi không có tác vụ."
-                ),
-                "command_hint": "python main.py login-shopee",
-                "status": "idle",
-                "progress": 100,
-                "current_task": "Đang trực kết nối Shopee Affiliate",
+                "current_task": "Sẵn sàng xuất Pack Google Flow 15s",
                 "tasks_done": 0,
             },
         }
-        self._append_log("Giám đốc", "Văn phòng AI 3D đã khởi động và đồng bộ dữ liệu thật từ SQLite.")
+        self._append_log("Giám đốc", "Văn phòng AI 3D (SOP 5 bước + Google Flow 15s) đã sẵn sàng.")
 
     def _append_log(self, agent: str, message: str) -> None:
         now_vn = (datetime.now(timezone.utc) + timedelta(hours=7)).strftime("%H:%M:%S")
@@ -235,56 +237,91 @@ class OfficeRuntimeManager:
         self, department: str, prompt: str, limit: int, source: str
     ) -> None:
         try:
+            from agents.auditor import CommissionQualityAuditorAgent
+            from agents.link_generator import AffiliateLinkAssetGeneratorAgent
             from agents.producer import MediaProducerAgent
             from agents.publisher import AutoPublisherAgent
-            from agents.scout import ProductScoutAgent
+            from agents.shopee_scraper_agent import ShopeeDataScraperAgent
             from agents.strategist import ContentStrategistAgent
+            from agents.trend_scout import TrendMarketScoutAgent
             from core.logger import DailyReportGenerator
 
-            chosen_source = source
+            anti_ban = AntiBanGuard()
+            paused, rem, reason = anti_ban.is_paused()
+            if paused:
+                msg = f"Đang tạm dừng Anti-Ban ({rem}s): {reason}"
+                self._set_dept("orchestrator", "idle", 100, msg)
+                with self._lock:
+                    self._append_log("Anti-Ban", msg)
+                return
+
+            chosen_source = "portal_json" if source in {"auto", "portal_json"} else source
             portal_file = settings.workspace_dir / "live_portal_offers.json"
-            if source in {"auto", "portal_json"}:
-                if not portal_file.exists():
-                    msg = (
-                        "Chưa có dữ liệu sản phẩm Shopee thật (workspace/live_portal_offers.json). "
-                        "Hãy dùng '+ Nhập SP Shopee thật' hoặc chạy python main.py login-shopee để lấy từ affiliate.shopee.vn."
-                    )
-                    self._set_dept("orchestrator", "idle", 100, msg)
-                    with self._lock:
-                        self._append_log("Cảnh báo", msg)
-                    return
-                chosen_source = "portal_json"
+            if chosen_source == "portal_json" and not portal_file.exists():
+                msg = (
+                    "Chưa có dữ liệu sản phẩm Shopee thật (workspace/live_portal_offers.json). "
+                    "Hãy dùng '+ Nhập SP Shopee thật' hoặc chạy python main.py login-shopee."
+                )
+                self._set_dept("orchestrator", "idle", 100, msg)
+                with self._lock:
+                    self._append_log("Cảnh báo", msg)
+                return
 
-            # Phase 1: Director assigns & plans
-            self._set_dept("orchestrator", "working", 35, f"Điều phối: {prompt[:48]}")
+            # SOP Step 1: Trend Scout
+            self._set_dept("orchestrator", "working", 20, f"Điều phối SOP: {prompt[:42]}")
+            self._set_dept("trend_scout", "working", 40, "Đang quét Google Trends VN & Top Search...")
             with self._lock:
-                self._append_log("Giám đốc", "Phân rã mục tiêu và kích hoạt dây chuyền Multi-Agent.")
-            time.sleep(0.8)
+                self._append_log("Agent 1 - Trend Scout", "Quét từ khóa xu hướng trên Google Trends VN RSS...")
+            trend_out = TrendMarketScoutAgent(anti_ban=anti_ban).run(limit=6)
+            self._set_dept("trend_scout", "handoff", 100, f"Xuất {len(trend_out.keywords)} từ khóa hot", inc_done=1)
 
-            # Phase 2: Scout
-            self._set_dept("orchestrator", "handoff", 60, "Chuyển yêu cầu sang Agent 1 (Săn SP)")
-            self._set_dept("scout", "working", 30, f"Đang săn {limit} sản phẩm hoa hồng cao...")
-            with self._lock:
-                self._append_log("Agent 1 - Săn SP", f"Bắt đầu quét nguồn [{chosen_source}]...")
-            scout = ProductScoutAgent()
-            run_id = f"office_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
-            scout_res = scout.run(run_id=run_id, limit=limit, source=chosen_source)
-            self._set_dept(
-                "scout",
-                "handoff",
-                100,
-                f"Đã chốt {len(scout_res.selected_products)} SP & cập nhật Giỏ hàng",
-                inc_done=len(scout_res.selected_products),
+            # SOP Step 2: Shopee Scraper
+            self._set_dept("trend_scout", "idle", 100, "Đã bàn giao từ khóa xu hướng")
+            self._set_dept("scraper", "working", 45, f"Thu thập sản phẩm từ [{chosen_source}]...")
+            offers = ShopeeDataScraperAgent(anti_ban=anti_ban).run(
+                keywords=trend_out.keywords,
+                source=chosen_source,
+                limit_per_keyword=max(2, limit),
             )
+            self._set_dept("scraper", "handoff", 100, f"Lấy được {len(offers)} sản phẩm thô", inc_done=len(offers))
+
+            # SOP Step 3: Commission & Quality Auditor
+            self._set_dept("scraper", "idle", 100, "Đã bàn giao dữ liệu thô")
+            self._set_dept("auditor", "working", 50, "Chạy Hard Filters & tính hoa hồng ròng...")
+            audit_res = CommissionQualityAuditorAgent().run(offers)
             with self._lock:
                 self._append_log(
-                    "Agent 1 - Săn SP",
-                    f"Hoàn tất {len(scout_res.selected_products)} sản phẩm, bàn giao sang Biên kịch.",
+                    "Agent 3 - Auditor",
+                    f"Kiểm toán: Đạt {len(audit_res.passed_items)}/{audit_res.total_scanned} (Loại {len(audit_res.rejected_items)}).",
                 )
+            self._set_dept(
+                "auditor",
+                "handoff",
+                100,
+                f"Đạt {len(audit_res.passed_items)}/{audit_res.total_scanned} SP chuẩn",
+                inc_done=len(audit_res.passed_items),
+            )
 
-            if department == "scout":
-                self._set_dept("scout", "idle", 100, "Hoàn thành săn sản phẩm mới")
-                self._set_dept("orchestrator", "idle", 100, "Đã hoàn tất điều phối săn SP", inc_done=1)
+            # SOP Step 4: Link & Asset Generator
+            self._set_dept("auditor", "idle", 100, "Hoàn tất kiểm toán hoa hồng")
+            self._set_dept("link_gen", "working", 60, "Tạo Sub_id1/2/3, tải ảnh HD & xuất CSV...")
+            run_id = f"office_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
+            scout_res = AffiliateLinkAssetGeneratorAgent(anti_ban=anti_ban).run(
+                run_id=run_id,
+                audited_items=audit_res.passed_items,
+                limit=limit,
+            )
+            self._set_dept(
+                "link_gen",
+                "handoff",
+                100,
+                f"Đã xuất {len(scout_res.selected_products)} SP ra CSV & Giỏ hàng",
+                inc_done=len(scout_res.selected_products),
+            )
+
+            if department in {"trend_scout", "scraper", "auditor", "link_gen"}:
+                self._set_dept("link_gen", "idle", 100, "Sẵn sàng tạo link đợt mới")
+                self._set_dept("orchestrator", "idle", 100, "Hoàn tất 4 bước săn & kiểm toán SP", inc_done=1)
                 return
 
             strategist = ContentStrategistAgent()
@@ -305,91 +342,41 @@ class OfficeRuntimeManager:
                     with self._lock:
                         self._append_log(
                             "Giám đốc",
-                            f"Sản phẩm [{prod.showcase_code}] đã đủ {existing_videos}/{settings.max_videos_per_product} video -> không tạo trùng lặp.",
+                            f"Sản phẩm [{prod.showcase_code}] đã đủ {existing_videos}/{settings.max_videos_per_product} video -> bỏ qua để tránh trùng lặp.",
                         )
                     continue
 
-                # Phase 3: Strategist
-                self._set_dept("scout", "idle", 100, "Đã bàn giao dữ liệu sản phẩm")
+                self._set_dept("link_gen", "idle", 100, "Đã bàn giao tài nguyên HD")
                 self._set_dept(
-                    "strategist",
+                    "studio_flow",
                     "working",
-                    45,
-                    f"Phân tích review & viết kịch bản [{prod.showcase_code}]",
+                    55,
+                    f"Sinh Google Flow 15s Pack & Edge-TTS [{prod.showcase_code}]",
                 )
-                with self._lock:
-                    self._append_log(
-                        "Agent 2 - Biên kịch",
-                        f"Trích xuất 3 USP & viết kịch bản 15-45s cho [{prod.showcase_code}].",
-                    )
                 script = strategist.run(prod)
-                self._set_dept(
-                    "strategist",
-                    "handoff",
-                    100,
-                    f"Đã xuất script [{prod.showcase_code}]",
-                    inc_done=1,
-                )
-
-                # Phase 4: Producer
-                self._set_dept("strategist", "idle", 100, "Chờ sản phẩm tiếp theo")
-                self._set_dept(
-                    "producer",
-                    "working",
-                    50,
-                    f"Tạo giọng Edge-TTS & dựng MP4 9:16 [{prod.showcase_code}]",
-                )
-                with self._lock:
-                    self._append_log(
-                        "Agent 3 - Xưởng Video",
-                        f"Đang ghép TTS tiếng Việt, phụ đề động & render 1080x1920 cho [{prod.showcase_code}]...",
-                    )
                 media = producer.run(prod, script)
-                self._set_dept(
-                    "producer",
-                    "handoff",
-                    100,
-                    f"Xong MP4 {media.duration_seconds}s ({media.template_variant})",
-                    inc_done=1,
-                )
-                with self._lock:
-                    self._append_log(
-                        "Agent 3 - Xưởng Video",
-                        f"Đã render video {media.duration_seconds}s ({media.template_variant}).",
-                    )
-
-                # Phase 5: Publisher
-                self._set_dept("producer", "idle", 100, "Sẵn sàng dựng video tiếp theo")
-                self._set_dept(
-                    "publisher",
-                    "working",
-                    70,
-                    f"Đóng gói 4 kênh & đẩy hàng đợi [{prod.showcase_code}]",
-                )
                 pub_res = publisher.run(prod, script, media, dry_run=False)
                 self._set_dept(
-                    "publisher",
+                    "studio_flow",
                     "review",
                     100,
-                    f"Đã tạo {len(pub_res.jobs)} bài chờ duyệt ({prod.showcase_code})",
-                    inc_done=len(pub_res.jobs),
+                    f"Xong video 15s & tạo {len(pub_res.jobs)} bài chờ duyệt [{prod.showcase_code}]",
+                    inc_done=1,
                 )
                 with self._lock:
                     self._append_log(
-                        "Agent 4 - Phát hành",
-                        f"Đã đưa {len(pub_res.jobs)} bài [{prod.showcase_code}] vào hàng đợi duyệt.",
+                        "Xưởng Google Flow 15s",
+                        f"Đã tạo Pack 3 prompt Flow + video {media.duration_seconds}s cho [{prod.showcase_code}].",
                     )
 
             DailyReportGenerator().generate()
-            self._set_dept(
-                "orchestrator",
-                "idle",
-                100,
-                "Hoàn tất dây chuyền & cập nhật báo cáo ngày",
-                inc_done=1,
-            )
+            self._set_dept("orchestrator", "idle", 100, "Hoàn tất SOP 5 bước & báo cáo ngày", inc_done=1)
             with self._lock:
-                self._append_log("Giám đốc", "Toàn bộ dây chuyền hoàn thành an toàn. Mời bạn duyệt video!")
+                self._append_log("Giám đốc", "Hoàn tất toàn bộ dây chuyền SOP 5 bước!")
+        except AntiBanPauseError as exc:
+            self._set_dept("orchestrator", "idle", 100, f"Tạm dừng Anti-Ban 30p: {exc}")
+            with self._lock:
+                self._append_log("Anti-Ban", str(exc))
         except Exception as exc:
             logger.error("Lỗi khi chạy tác vụ văn phòng 3D: %s", exc)
             self._set_dept("orchestrator", "idle", 100, f"Gặp lỗi: {exc}")
@@ -503,7 +490,7 @@ def get_office_state() -> Dict[str, Any]:
                 }
             )
 
-        # Hydrate latest 30 jobs with video URL & showcase code
+        # Hydrate latest 30 jobs with video URL, showcase code, audit math & Google Flow 15s pack
         jobs_payload: List[Dict[str, Any]] = []
         for job in all_jobs[:30]:
             prod = session.scalar(select(Product).where(Product.product_id == job.product_id))
@@ -511,6 +498,19 @@ def get_office_state() -> Dict[str, Any]:
                 select(ShowcaseCartItem).where(ShowcaseCartItem.product_id == job.product_id)
             )
             media = session.get(MediaAsset, job.media_id)
+            audit_row = session.scalar(
+                select(AuditLog)
+                .where(AuditLog.product_id == job.product_id)
+                .order_by(desc(AuditLog.id))
+            )
+            flow_pack_file = settings.workspace_dir / job.product_id / "google_flow_pack.json"
+            flow_pack = None
+            if flow_pack_file.exists():
+                try:
+                    flow_pack = json.loads(flow_pack_file.read_text(encoding="utf-8"))
+                except Exception:
+                    flow_pack = None
+
             jobs_payload.append(
                 {
                     "id": job.id,
@@ -529,8 +529,16 @@ def get_office_state() -> Dict[str, Any]:
                     "template_variant": media.template_variant if media else "",
                     "external_post_url": job.external_post_url,
                     "last_error": job.last_error,
+                    "affiliate_score": audit_row.affiliate_score if audit_row else (prod.scout_score if prod else 0.0),
+                    "net_after_fee_vnd": audit_row.net_after_fee_vnd if audit_row else (prod.estimated_commission_vnd if prod else 0),
+                    "net_after_pit_vnd": audit_row.net_after_pit_vnd if audit_row else 0,
+                    "shop_type": audit_row.shop_type if audit_row else "normal",
+                    "google_flow_pack": flow_pack,
                 }
             )
+
+        audit_total = int(session.scalar(select(func.count(AuditLog.id))) or 0)
+        audit_passed = int(session.scalar(select(func.count(AuditLog.id)).where(AuditLog.passed == 1)) or 0)
 
         cart_items = session.scalars(
             select(ShowcaseCartItem).order_by(desc(ShowcaseCartItem.id)).limit(20)
@@ -548,26 +556,27 @@ def get_office_state() -> Dict[str, Any]:
             for c in cart_items
         ]
 
-    # Sync real DB counts onto department cards when idle
+    # Sync real DB counts onto the 6 SOP rooms when idle
     depts = snap["departments"]
     db_task_counts = {
         "orchestrator": total_runs,
-        "scout": total_products,
-        "strategist": total_scripts,
-        "producer": total_videos,
-        "publisher": len(all_jobs),
-        "portal_check": total_showcase,
+        "trend_scout": total_products,
+        "scraper": total_products,
+        "auditor": audit_passed,
+        "link_gen": total_showcase,
+        "studio_flow": total_videos,
     }
     for d in depts:
         d["db_count"] = db_task_counts.get(d["id"], 0)
-        if d["id"] == "publisher" and not snap["busy"]:
+        if d["id"] == "studio_flow" and not snap["busy"]:
             d["status"] = "review" if pending_count > 0 else "idle"
             d["current_task"] = (
-                f"{pending_count} bài đang chờ bạn duyệt & xuất bản"
+                f"{pending_count} bài chờ duyệt • Sẵn sàng ghép Google Flow 15s"
                 if pending_count > 0
-                else "Tất cả bài đã được xử lý xong"
+                else "Sẵn sàng xuất Pack Google Flow 15s"
             )
 
+    ab_paused, ab_rem, ab_reason = AntiBanGuard().is_paused()
     portal_connected = (settings.workspace_dir / "live_portal_offers.json").exists()
 
     return {
@@ -575,6 +584,16 @@ def get_office_state() -> Dict[str, Any]:
         "busy": snap["busy"],
         "portal_connected": portal_connected,
         "auto_publish": settings.auto_publish,
+        "anti_ban": {
+            "paused": ab_paused,
+            "remaining_sec": ab_rem,
+            "reason": ab_reason,
+        },
+        "audit_summary": {
+            "total": audit_total,
+            "passed": audit_passed,
+            "rejected": max(0, audit_total - audit_passed),
+        },
         "departments": depts,
         "logs": snap["logs"],
         "kpis": {
@@ -660,6 +679,148 @@ def add_custom_shopee_product(req: CustomProductRequest) -> Dict[str, Any]:
         prompt=f"Sản xuất video Shopee thật: {name[:48]}",
         limit=1,
         source="portal_json",
+    )
+
+
+@app.post("/api/office/upload-flow-clip/{product_id}")
+async def upload_google_flow_clip(product_id: str, file: UploadFile = File(...)) -> Dict[str, Any]:
+    """Upload a 15s Google Flow AI MP4 clip and auto-assemble with Edge-TTS + synced subtitles + BGM."""
+    from core.schemas import ChannelAffiliateLinks, ContentScriptResult, ProductScoutPayload, SceneSegment
+    from tools.tts import VietnameseTTSEngine
+    from tools.video_editor import VideoEditor
+
+    prod_dir = settings.workspace_dir / product_id
+    flow_dir = prod_dir / "flow_clips"
+    media_dir = prod_dir / "media"
+    flow_dir.mkdir(parents=True, exist_ok=True)
+    media_dir.mkdir(parents=True, exist_ok=True)
+
+    clip_path = flow_dir / "flow_uploaded.mp4"
+    clip_bytes = await file.read()
+    if len(clip_bytes) < 10_000:
+        raise HTTPException(status_code=400, detail="File video quá nhỏ hoặc không hợp lệ")
+    clip_path.write_bytes(clip_bytes)
+
+    with get_session() as session:
+        prod = session.scalar(select(Product).where(Product.product_id == product_id))
+        cart = session.scalar(select(ShowcaseCartItem).where(ShowcaseCartItem.product_id == product_id))
+        script_row = session.scalar(
+            select(ContentScript).where(ContentScript.product_id == product_id).order_by(desc(ContentScript.id))
+        )
+        media_row = session.scalar(
+            select(MediaAsset).where(MediaAsset.product_id == product_id).order_by(desc(MediaAsset.id))
+        )
+        if not (prod and script_row):
+            raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm hoặc kịch bản")
+
+        showcase_code = cart.showcase_code if cart else "SP001"
+        links_dict = prod.affiliate_links_json or {
+            "default": prod.source_url,
+            "youtube_shorts": prod.source_url,
+            "shopee_video": prod.source_url,
+            "facebook_reels": prod.source_url,
+            "tiktok": prod.source_url,
+            "showcase": prod.source_url,
+        }
+        prod_payload = ProductScoutPayload(
+            product_id=prod.product_id,
+            shop_id=prod.shop_id,
+            name=prod.name,
+            category=prod.category,
+            price_vnd=prod.price_vnd,
+            original_price_vnd=prod.original_price_vnd,
+            discount_percent=prod.discount_percent,
+            commission_rate=prod.commission_rate,
+            estimated_commission_vnd=prod.estimated_commission_vnd,
+            rating=prod.rating,
+            monthly_sales=prod.monthly_sales,
+            scout_score=prod.scout_score,
+            showcase_code=showcase_code,
+            source_url=prod.source_url,
+            affiliate_links=ChannelAffiliateLinks(**links_dict),
+            specs=prod.specs_json or {},
+            image_urls=prod.image_urls_json or [],
+        )
+        script_payload = ContentScriptResult(
+            script_id=script_row.id,
+            product_id=prod.product_id,
+            showcase_code=showcase_code,
+            usps=script_row.usps_json or ["Chất lượng cao", "Giá ưu đãi", "Đánh giá tốt"],
+            pain_points=script_row.pain_points_json or ["Tìm sản phẩm uy tín"],
+            hook_text=script_row.hook_text,
+            body_scenes=[SceneSegment(**s) for s in (script_row.body_scenes_json or [])]
+            or [
+                SceneSegment(scene_index=1, label="USP 1", duration_hint_sec=5.0, narration=script_row.hook_text, on_screen_text="USP #1"),
+                SceneSegment(scene_index=2, label="CTA", duration_hint_sec=5.0, narration=script_row.cta_text, on_screen_text=f"MÃ {showcase_code}"),
+            ],
+            cta_text=script_row.cta_text,
+            full_voiceover_text=script_row.full_voiceover_text,
+            title=script_row.title,
+            seo_description=script_row.seo_description,
+            hashtags=script_row.hashtags_json or ["#ShopeeAffiliate"],
+            pinned_comment=script_row.pinned_comment,
+            llm_provider=script_row.llm_provider,
+        )
+
+        # Read 15s voiceover if flow pack exists
+        flow_pack_path = prod_dir / "google_flow_pack.json"
+        vo_text = script_row.full_voiceover_text
+        if flow_pack_path.exists():
+            try:
+                vo_text = json.loads(flow_pack_path.read_text(encoding="utf-8")).get("voiceover_15s_vn") or vo_text
+            except Exception:
+                pass
+
+        tts_out = VietnameseTTSEngine().synthesize(text=vo_text, output_dir=media_dir)
+        render_info = VideoEditor().assemble_flow_clip_video(
+            product=prod_payload,
+            script=script_payload,
+            flow_clip_path=clip_path,
+            audio_path=tts_out.audio_path,
+            cues=tts_out.cues,
+            output_dir=media_dir,
+        )
+
+        if media_row:
+            media_row.video_path = str(render_info["video_path"])
+            media_row.audio_path = str(tts_out.audio_path)
+            media_row.subtitle_path = str(tts_out.subtitle_path)
+            media_row.thumbnail_path = str(render_info["thumbnail_path"])
+            media_row.duration_seconds = float(render_info["duration_seconds"])
+            media_row.tts_engine = tts_out.engine_used
+            media_row.template_variant = str(render_info["template_variant"])
+            media_row.content_hash = str(render_info["content_hash"])
+
+    runtime_manager._append_log(
+        "Xưởng Google Flow 15s",
+        f"Đã ghép clip Google Flow AI + giọng Edge-TTS cho [{showcase_code}] ({render_info['duration_seconds']}s).",
+    )
+    return {
+        "status": "OK",
+        "message": f"Đã ghép Google Flow AI clip thành công ({render_info['duration_seconds']}s)!",
+        "video_url": _to_media_url(str(render_info["video_path"])),
+        "duration_seconds": render_info["duration_seconds"],
+    }
+
+
+@app.post("/api/office/anti-ban/resume")
+def resume_anti_ban() -> Dict[str, Any]:
+    """Manually clear 30-min Anti-Ban cooldown after user checks Captcha."""
+    AntiBanGuard().clear_cooldown()
+    runtime_manager._append_log("Anti-Ban", "Người dùng đã xác nhận tiếp tục hoạt động (Clear 30p Cooldown).")
+    return {"status": "OK", "message": "Đã mở khóa trạng thái Anti-Ban."}
+
+
+@app.get("/api/office/export-csv")
+def export_affiliate_csv() -> FileResponse:
+    """Download latest UTF-8 BOM CSV of audited products + Sub-ID links for Google Sheets / Excel."""
+    csv_path = settings.workspace_dir / "exports" / "affiliate_ready_latest.csv"
+    if not csv_path.exists():
+        raise HTTPException(status_code=404, detail="Chưa có file CSV xuất khẩu. Hãy chạy Pipeline trước.")
+    return FileResponse(
+        csv_path,
+        media_type="text/csv; charset=utf-8",
+        filename="shopee_affiliate_audited.csv",
     )
 
 

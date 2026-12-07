@@ -208,6 +208,27 @@ class PipelineRun(Base):
     error_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+class AuditLog(Base):
+    """Commission & quality audit records produced by Agent 3 (Auditor)."""
+
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    product_id: Mapped[str] = mapped_column(String(64), index=True)
+    product_name: Mapped[str] = mapped_column(String(500))
+    shop_type: Mapped[str] = mapped_column(String(32), default="normal")
+    monthly_sales: Mapped[int] = mapped_column(Integer, default=0)
+    rating: Mapped[float] = mapped_column(Float, default=0.0)
+    commission_rate: Mapped[float] = mapped_column(Float, default=0.0)
+    passed: Mapped[int] = mapped_column(Integer, default=0, index=True)
+    rejection_reasons_json: Mapped[list] = mapped_column(JSON, default=list)
+    affiliate_score: Mapped[float] = mapped_column(Float, default=0.0)
+    gross_commission_vnd: Mapped[int] = mapped_column(Integer, default=0)
+    net_after_fee_vnd: Mapped[int] = mapped_column(Integer, default=0)
+    net_after_pit_vnd: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 _ENGINE: Engine | None = None
 _SESSION_FACTORY: sessionmaker[Session] | None = None
 

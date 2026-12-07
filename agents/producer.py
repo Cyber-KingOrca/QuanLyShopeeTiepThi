@@ -1,4 +1,4 @@
-"""Agent 3: Media Producer - TTS Voiceover, Synced SRT Captions & 9:16 Video Renderer."""
+"""Agent 3 (Media Producer): Google Flow AI 15s Director + Edge-TTS + Synced Captions + Video Assembler."""
 
 from __future__ import annotations
 
@@ -7,12 +7,13 @@ from sqlalchemy import func, select
 from agents.base import BaseAgent
 from core.database import MediaAsset, Product, get_session
 from core.schemas import ContentScriptResult, MediaProducerResult, ProductScoutPayload
+from tools.google_flow_director import GoogleFlowVideoDirector
 from tools.tts import VietnameseTTSEngine
 from tools.video_editor import VideoEditor
 
 
 class MediaProducerAgent(BaseAgent):
-    """Transforms product data + script into anti-duplicate 1080x1920 vertical videos."""
+    """Produces 15s Google Flow AI Prompt Packs and renders/assembles crisp 1080x1920 vertical videos."""
 
     agent_name = "Agent3_Producer"
 
@@ -20,6 +21,7 @@ class MediaProducerAgent(BaseAgent):
         super().__init__()
         self.tts_engine = VietnameseTTSEngine()
         self.video_editor = VideoEditor()
+        self.flow_director = GoogleFlowVideoDirector()
 
     def run(
         self,
@@ -28,9 +30,24 @@ class MediaProducerAgent(BaseAgent):
     ) -> MediaProducerResult:
         prod_dir = self.get_product_workspace(product.product_id)
         media_dir = prod_dir / "media"
+        flow_clips_dir = prod_dir / "flow_clips"
         media_dir.mkdir(parents=True, exist_ok=True)
+        flow_clips_dir.mkdir(parents=True, exist_ok=True)
 
-        # Count previous renders to rotate template variants automatically
+        # Always generate the 15s Google Flow AI 3-shot prompt pack
+        flow_pack = self.flow_director.build_pack(
+            product=product,
+            script=script,
+            output_dir=prod_dir,
+        )
+
+        # Use tight 15s voiceover when targeting 15s Google Flow AI format
+        voiceover_text = (
+            flow_pack.voiceover_15s_vn
+            if self.settings.target_video_duration_sec <= 18
+            else script.full_voiceover_text
+        )
+
         with get_session() as session:
             existing_count = (
                 session.scalar(
@@ -42,17 +59,32 @@ class MediaProducerAgent(BaseAgent):
             )
 
         tts_out = self.tts_engine.synthesize(
-            text=script.full_voiceover_text,
+            text=voiceover_text,
             output_dir=media_dir,
         )
-        render_info = self.video_editor.render_short_video(
-            product=product,
-            script=script,
-            audio_path=tts_out.audio_path,
-            cues=tts_out.cues,
-            output_dir=media_dir,
-            variant_seed=int(existing_count),
-        )
+
+        # If user uploaded a Google Flow AI .mp4 clip, assemble it directly; else render sharp 15s HD preview
+        flow_clips = sorted(flow_clips_dir.glob("*.mp4"))
+        if flow_clips:
+            self.logger.info("Phát hiện clip Google Flow AI (%s) -> ghép tự động!", flow_clips[0].name)
+            render_info = self.video_editor.assemble_flow_clip_video(
+                product=product,
+                script=script,
+                flow_clip_path=flow_clips[0],
+                audio_path=tts_out.audio_path,
+                cues=tts_out.cues,
+                output_dir=media_dir,
+                variant_seed=int(existing_count),
+            )
+        else:
+            render_info = self.video_editor.render_short_video(
+                product=product,
+                script=script,
+                audio_path=tts_out.audio_path,
+                cues=tts_out.cues,
+                output_dir=media_dir,
+                variant_seed=int(existing_count),
+            )
 
         result = MediaProducerResult(
             product_id=product.product_id,
